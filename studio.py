@@ -15,7 +15,12 @@ FONTES = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
 
 
 def _font(size, bold=True):
-    return ImageFont.truetype(FONTES[0] if bold else FONTES[1], size)
+    for caminho in (FONTES[0] if bold else FONTES[1], FONTES[1]):
+        try:
+            return ImageFont.truetype(caminho, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
 
 
 def _wrap(draw, text, font, max_w):
