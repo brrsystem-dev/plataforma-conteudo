@@ -1,8 +1,9 @@
 """Servidor autenticado. Modo local (loopback) por padrao; modo publico
 quando PUBLIC_HOST estiver definido, para hospedagem gratuita com HTTPS.
 Nada publica, nada envia.
-Senha: variável PLATAFORMA_SENHA (obrigatória fora de teste). Sessão por
-cookie HttpOnly assinado. Aprovação exclusiva do André (usuário único).
+Modo dev: sem PLATAFORMA_SENHA, o acesso é aberto (sem login). Com
+PLATAFORMA_SENHA definida, a sessão é por cookie HttpOnly assinado.
+Aprovação exclusiva do André (usuário único).
 """
 import hashlib
 import hmac
@@ -57,6 +58,8 @@ class App(BaseHTTPRequestHandler):
         return self.headers.get("Host") in {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
 
     def _auth(self):
+        if not SENHA:
+            return True
         cookie = self.headers.get("Cookie", "")
         m = re.search(r"sessao=([0-9a-f]+)", cookie)
         return bool(m) and hmac.compare_digest(m.group(1), _token())
@@ -93,9 +96,7 @@ class App(BaseHTTPRequestHandler):
                 raise ValueError()
             d = json.loads(self.rfile.read(n))
             if self.path == "/login":
-                if not SENHA:
-                    return self.reply({"error": "Defina PLATAFORMA_SENHA no servidor."}, 503)
-                if not hmac.compare_digest(str(d.get("senha", "")), SENHA):
+                if SENHA and not hmac.compare_digest(str(d.get("senha", "")), SENHA):
                     return self.reply({"error": "Senha incorreta."}, 401)
                 cookie = f"sessao={_token()}; HttpOnly; SameSite=Strict; Path=/"
                 if PUBLIC:
@@ -129,8 +130,6 @@ class App(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    if PUBLIC and not SENHA:
-        raise SystemExit("Defina PLATAFORMA_SENHA e PLATAFORMA_SEGREDO no servidor antes de publicar.")
     bind = "0.0.0.0" if PUBLIC else "127.0.0.1"
     print(f"Servidor em {bind}:{PORT} (publico={PUBLIC})", flush=True)
     ThreadingHTTPServer((bind, PORT), App).serve_forever()
