@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: plataforma-conteudo-andre
+    env: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python app.py
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.0
+      - key: PUBLIC_HOST
+        value: plataforma.andrefernandescorretor.com.br
+      - key: PLATAFORMA_SENHA
+        sync: false
+      - key: PLATAFORMA_SEGREDO
+        generateValue: true
