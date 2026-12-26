@@ -3,7 +3,8 @@ quando PUBLIC_HOST estiver definido, para hospedagem gratuita com HTTPS.
 Nada publica, nada envia.
 Modo dev: sem PLATAFORMA_SENHA, o acesso é aberto (sem login). Com
 PLATAFORMA_SENHA definida, a sessão é por cookie HttpOnly assinado.
-Aprovação exclusiva do André (usuário único).
+Aprovação exclusiva do André (usuário único). Em modo dev sem senha,
+aprovar e exportar são travados no servidor: só gerar e revisar.
 """
 import hashlib
 import hmac
@@ -13,6 +14,7 @@ import re
 import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 import engine
 import studio
@@ -50,6 +52,7 @@ class App(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
+        print(f"{self.command} {self.path} -> {status}", flush=True)
 
     def _host_ok(self):
         host = (self.headers.get("Host") or "").split(":")[0]
@@ -73,15 +76,24 @@ class App(BaseHTTPRequestHandler):
         if not self._auth():
             return self.reply({"error": "Faça login."}, 401)
         if self.path == "/state":
-            return self.reply(engine.state())
-        m = re.fullmatch(r"/arte/([\w-]+)\?formato=(1080x1350|1080x1920)", self.path)
-        if m:
             st = engine.state()
-            piece = next((p for p in st["pieces"] if p["id"] == m.group(1)), None)
+            st["dev"] = not SENHA
+            return self.reply(st)
+        rota_arte = re.fullmatch(r"/arte/([\w-]+)", urlparse(self.path).path)
+        if rota_arte:
+            formato = parse_qs(urlparse(self.path).query).get("formato", [""])[0]
+            if formato not in ("1080x1350", "1080x1920"):
+                return self.reply({"error": "Formato inválido."}, 400)
+            st = engine.state()
+            piece = next((p for p in st["pieces"] if p["id"] == rota_arte.group(1)), None)
             if not piece:
                 return self.reply({}, 404)
             tem_marca = st["marca"]["tem_logo"] and st["marca"]["tem_foto"]
-            return self.reply(studio.render(piece, m.group(2), tem_marca), 200, "image/png")
+            try:
+                png = studio.render(piece, formato, tem_marca)
+            except Exception as exc:
+                return self.reply({"error": f"Falha ao renderizar a arte: {exc}"}, 500)
+            return self.reply(png, 200, "image/png")
         return self.reply({}, 404)
 
     def do_POST(self):
@@ -104,6 +116,8 @@ class App(BaseHTTPRequestHandler):
                 return self.reply({"ok": True}, extra={"Set-Cookie": cookie})
             if not self._auth():
                 return self.reply({"error": "Faça login."}, 401)
+            if self.path in ("/approve", "/export") and not SENHA:
+                return self.reply({"error": "Aprovação e exportação travadas no modo dev sem senha."}, 403)
             rotas = {
                 "/generate": lambda: {"id": engine.generate(
                     d["key"], int(d.get("count", 7)), int(d.get("semana_offset", 0)))},
