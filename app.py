@@ -41,7 +41,8 @@ class App(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Security-Policy",
-                         "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+                         "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+                         "style-src 'self' 'unsafe-inline'; "
                          "img-src 'self' blob: data:; frame-ancestors 'none'; "
                          "base-uri 'none'; form-action 'self'")
         for k, v in (extra or {}).items():
