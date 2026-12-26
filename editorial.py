@@ -63,7 +63,7 @@ def _montar_peca(job, idx, tema, opcao, perfil, keyword):
     cta = _cta(keyword)
     caption = f"{title}\n\n{body}\n\n{cta}\n\n{IDENT}\n{FICTICIOS}"
     script = f"Olá, aqui é André Fernandes, corretor de imóveis. {body} {cta} {IDENT}"
-    visual_text = f"{title}\n{body}\n{cta}\n{IDENT}\n{FICTICIOS}"
+    visual_text = f"{title}\n{body}\n{cta}\n{FICTICIOS}"
     return {
         "id": uuid4().hex,
         "title": title,
