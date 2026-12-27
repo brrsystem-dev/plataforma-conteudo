@@ -207,6 +207,7 @@ def gerar_semana(job_id, perfil=None, semana_offset=0, count=7):
     semana_idx = max(0, int(semana_offset or 0))
     tokens_in = tokens_out = 0
     groq_ok = groq_falhas = 0
+    groq_erros = []
     for i, (tema, opcao) in enumerate(escolhidas):
         base_idx = [t[0] for t in TEMAS].index(tema[0])
         keyword = palavras[semana_idx % len(palavras)][base_idx]
@@ -229,11 +230,14 @@ def gerar_semana(job_id, perfil=None, semana_offset=0, count=7):
                 groq_ok += 1
             except Exception as exc:
                 groq_falhas += 1
+                groq_erros.append(f"{tema[0]}: {exc}")
                 nota_modelo = f"Groq falhou em peça ({exc}); fallback local rotulado assumiu essa peça."
         pecas.append(_montar_peca(job_id, i, tema, opcao_final, perfil, keyword))
     if groq_ok:
         nota_modelo = (f"Groq real peça por peça: {groq_ok} ok, {groq_falhas} fallback local. "
                        "Custo registrado 0 no plano gratuito/limites.")
+        if groq_erros:
+            nota_modelo += " Falhas: " + " | ".join(groq_erros[:3])
     elif groq_falhas:
         modelo = "motor-local-deterministico (fallback rotulado)"
     registro = dict(modelo=modelo, nota_modelo=nota_modelo,
