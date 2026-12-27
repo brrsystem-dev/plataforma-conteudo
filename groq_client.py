@@ -29,7 +29,9 @@ def completar(prompt, *, model=None, timeout=45):
             raise RuntimeError("GROQ_API_KEY ausente")
         req = urllib.request.Request(
             ENDPOINT, data=json.dumps(payload).encode(),
-            headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}",
+                     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
+                     "Accept": "application/json"},
             method="POST")
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
