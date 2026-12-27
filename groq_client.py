@@ -35,7 +35,11 @@ def completar(prompt, *, model=None, timeout=45):
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 data = json.loads(resp.read(262144))
         except urllib.error.HTTPError as e:
-            raise RuntimeError(f"Groq HTTP {e.code}") from None
+            try:
+                body = e.read(500).decode("utf-8", "replace")
+            except Exception:
+                body = ""
+            raise RuntimeError(f"Groq HTTP {e.code}: {body}") from None
     content = data["choices"][0]["message"]["content"]
     usage = data.get("usage") or {}
     return json.loads(content), {

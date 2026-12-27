@@ -229,7 +229,7 @@ def gerar_semana(job_id, perfil=None, semana_offset=0, count=7):
                 groq_ok += 1
             except Exception as exc:
                 groq_falhas += 1
-                nota_modelo = f"Groq falhou em peça ({type(exc).__name__}); fallback local rotulado assumiu essa peça."
+                nota_modelo = f"Groq falhou em peça ({exc}); fallback local rotulado assumiu essa peça."
         pecas.append(_montar_peca(job_id, i, tema, opcao_final, perfil, keyword))
     if groq_ok:
         nota_modelo = (f"Groq real peça por peça: {groq_ok} ok, {groq_falhas} fallback local. "
