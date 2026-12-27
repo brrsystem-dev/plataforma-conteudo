@@ -1,0 +1,9 @@
+sem login /state -> 401
+login 200
+gerar semana 200
+pecas 7 jobs [('Concluída', 'motor-local-deterministico')]
+arte 200
+aprovar {"version": 1, "marca_completa": false, "aviso": "Logo/foto oficiais pendentes: exportação final travada."}
+export sem marca -> 400 {"error": "Logo/foto oficiais pendentes: exportação final travada"}
+http://127.0.0.1:18050
+

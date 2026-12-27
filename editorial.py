@@ -1,111 +1,267 @@
-"""Editorial determinístico local: 7 temas, 3 opções por tema, sem promessa
-de aprovação, taxa, subsídio ou viralização. Motor local determinístico."""
-from uuid import uuid4
+"""Motor editorial: estratégia semanal personalizada + peça completa.
+
+Motor padrão: local, determinístico, sem rede e sem despesa, identificado
+honestamente como "motor-local-deterministico". Adaptador opcional Ollama
+local (OLLAMA_MODEL) reescreve títulos e registra o modelo usado; falha do
+adaptador não derruba a geração — cai para o motor local e registra o fato.
+"""
+import json
+import os
+import random
+import re
+from http.client import HTTPConnection
+
+import compliance
+import fonte_unica
+import groq_client
+import travas
 
 AGENTES = [
-    ("estrategista", "Estrategista", "Define a pauta da semana e os temas"),
-    ("roteirista", "Roteirista", "Escreve títulos, corpo, roteiro e legenda"),
-    ("diretor-arte", "Diretor de Arte", "Define o texto visual e o formato da arte"),
-    ("compliance", "Compliance", "Valida os 9 gates antes de qualquer aprovação"),
-    ("qa", "QA", "Registra tentativas, etapas e persistência atômica"),
+    ("coordenador", "Coordenação", "Orquestra a semana e os gates; não publica."),
+    ("estrategista", "Estratégia", "Define objetivo e justificativa de cada pauta."),
+    ("roteirista", "Roteiro", "Gancho, retenção, valor e CTA por peça."),
+    ("diretor-arte", "Direção de arte", "Texto visual preto e dourado, formatos 1080."),
+    ("editor-video", "Edição de vídeo", "Cenas, teleprompter, legendas e capa."),
+    ("compliance", "Compliance MCMV/CRECI", "9 gates; trava aprovação e publicação."),
+    ("analista", "Análise de resultados", "Conversa qualificada, lead e visita."),
+    ("qualificador", "Qualificação WhatsApp", "Palavra-chave, origem e próxima etapa."),
+    ("qa", "QA/Operação", "Histórico, idempotência, persistência e evidências."),
+    ("crescimento", "Crescimento/Vendas", "Diferenciação SaaS depois do uso diário."),
 ]
 
-IDENT = "André Fernandes | Corretor de Imóveis | CRECI 265764-F"
-FICTICIOS = "Personagens fictícios: a família desta série é fictícia e serve apenas para ilustrar situações do dia a dia."
-
+# tema -> (palavra-base, formato, objetivo, [(título, corpo, cena), ...])
 TEMAS = [
-    ("COMECO", "Começo", "Ajudar quem paga aluguel a organizar o começo do primeiro imóvel.", [
-        ("O começo cabe no seu bolso", "Antes de procurar um imóvel, vale organizar a vida financeira com calma: entender entradas, parcelas e documentos ajuda a conversar com mais segurança.", "Organização financeira na mesa da cozinha."),
-        ("Um lar começa com um plano", "Um plano simples organiza o caminho: definir bairro, tamanho e rotina da família antes de visitar imóveis evita decisões por impulso.", "Família planejando o lar com um caderno."),
-        ("Primeiro imóvel, passo a passo", "O caminho até o primeiro imóvel tem etapas: conhecer o bairro, conversar com um corretor e entender cada documento com calma.", "Mapa do bairro com anotações à mão."),
+    ("COMECO", "Reels", "Abrir conversa com quem paga aluguel e acha que precisa de muito para começar", [
+        ("Sair do aluguel começa por uma conversa",
+         "Você não precisa ter tudo resolvido para dar o primeiro passo. Precisa entender o seu momento, a sua renda e o que cabe na sua rotina.",
+         "Imagine a volta para casa depois de um dia longo. O que faria mais diferença: morar perto do trabalho ou ganhar espaço?"),
+        ("O primeiro passo não é a visita",
+         "Visitar apartamento sem saber o que cabe no bolso só gera frustração. A conversa vem antes da visita.",
+         "Pense no trajeto de porta a porta, inclusive nos dias em que você chega tarde."),
+        ("Você não precisa juntar uma fortuna",
+         "Muita gente adia o primeiro imóvel achando que precisa de uma reserva enorme. O caminho começa entendendo as opções do seu perfil.",
+         "Uma mesa de trabalho também precisa de lugar. A planta ideal depende de como você usa a casa."),
     ]),
-    ("FGTS", "FGTS", "Explicar o FGTS com calma, sem prometer resultado.", [
-        ("FGTS pode fazer parte do plano", "Quem trabalha com carteira assinada pode usar o FGTS na compra do primeiro imóvel, seguindo as regras do programa Minha Casa, Minha Vida.", "Carteira de trabalho e anotações sobre o FGTS."),
-        ("Seu FGTS, explicado sem pressa", "O FGTS é um direito de quem trabalha com carteira assinada. Entender como ele funciona ajuda a planejar a compra com mais clareza.", "Conversa calma sobre direitos do trabalhador."),
-        ("Planejar com o FGTS em mente", "Incluir o FGTS no planejamento é um passo de organização. Cada situação é analisada conforme as regras vigentes do programa.", "Planejamento mensal com o FGTS em mente."),
+    ("FGTS", "Carrossel", "Explicar o papel do FGTS na entrada sem prometer valor", [
+        ("FGTS na entrada: o que ele faz por você",
+         "O saldo do FGTS pode compor a entrada do primeiro imóvel, conforme as regras vigentes e a análise da instituição. Exemplo ilustrativo, com premissas claras no carrossel: não é promessa de valor liberado.",
+         "Organizar o extrato antes da conversa evita surpresa na hora de montar o plano."),
+        ("Seu FGTS está parado?",
+         "Quem trabalha com carteira assinada acumula saldo que pode ajudar na entrada. Exemplo ilustrativo com premissas: não é promessa, e a confirmação é sempre da instituição financeira.",
+         "Conferir o saldo pelo aplicativo leva poucos minutos e muda a conversa."),
+        ("Entrada não é só dinheiro guardado",
+         "A entrada pode combinar recursos diferentes, e o FGTS é um deles. Exemplo ilustrativo com premissas: não é promessa de aprovação nem de valor.",
+         "Antes de compartilhar documentos, verifique quem pediu e por qual canal."),
     ]),
-    ("VISITA", "Visita", "Ensinar o que observar em uma visita ao imóvel.", [
-        ("Visitar é conhecer de verdade", "Na visita, observe luz, ventilação, vizinhança e rotina do bairro. Anote dúvidas e converse com o corretor sobre cada detalhe.", "Visita a um apartamento com luz da tarde."),
-        ("A visita que responde dúvidas", "Leve uma lista de perguntas para a visita: transporte, comércio, escolas e silêncio do bairro fazem parte da decisão.", "Lista de perguntas na mão durante a visita."),
-        ("Olhar atento na hora da visita", "Um olhar atento percebe o que foto não mostra: conservação, cheiros, barulho e o movimento da rua em horários variados.", "Olhar atento aos detalhes do imóvel."),
+    ("VISITA", "Stories", "Mostrar critério de visita além do decorado", [
+        ("Visita real: além do decorado",
+         "Decorado impressiona, mas quem decide é a rotina: luz, ruído, circulação e o caminho até a estação.",
+         "Uma fita métrica na visita pode evitar surpresas na mudança."),
+        ("O que eu olho numa visita",
+         "Posição das janelas, prédios ao redor, barulho da rua no fim do dia e espaço de abrir a geladeira sem travar a passagem.",
+         "Imagine guardar as compras, preparar o jantar e lavar a louça nessa cozinha."),
+        ("A rua também faz parte do imóvel",
+         "Calçada, comércio e transporte no horário real de saída do trabalho pesam tanto quanto a planta.",
+         "Em São Paulo, distância no mapa não mostra a subida nem o tempo de espera."),
     ]),
-    ("PROCESSO", "Processo", "Explicar as etapas da compra com calma.", [
-        ("Do interesse à entrega das chaves", "O processo de compra tem etapas claras: proposta, análise de documentos, contrato e registro. Cada etapa pede atenção e calma.", "Documentos organizados sobre a mesa."),
-        ("Documentos organizados, caminho leve", "Manter documentos organizados facilita cada etapa da compra. Uma lista simples ajuda a acompanhar o que já foi entregue.", "Pasta com documentos organizados."),
-        ("Cada etapa, explicada com calma", "Entender cada etapa antes de assinar traz tranquilidade. Pergunte sempre que surgir uma dúvida sobre o processo.", "Conversa sobre as etapas da compra."),
+    ("PROCESSO", "Carrossel", "Autoridade: como o André trabalha antes de mostrar imóvel", [
+        ("Como eu trabalho antes da visita",
+         "Primeiro eu entendo renda, rotina e região. Depois filtro opções que fazem sentido. Só então a gente visita, sem perda de tempo.",
+         "Três perguntas guiam o começo: onde você trabalha, quem mora com você e o que não pode faltar."),
+        ("Sem visita aleatória",
+         "Mostrar apartamento fora do seu momento só gera cansaço. Meu trabalho é filtrar antes para a visita valer a pena.",
+         "Uma anotação logo após sair do imóvel ajuda a lembrar dos detalhes que a foto não mostra."),
+        ("Conversa, filtro, visita",
+         "Essa é a ordem do meu atendimento. Cada etapa evita uma frustração na etapa seguinte.",
+         "Separar dúvidas sobre a compra das dúvidas sobre o imóvel define o próximo passo."),
     ]),
-    ("CONTA", "Conta", "Ajudar a comparar aluguel e compra com realismo.", [
-        ("Aluguel ou parcela: faça a conta", "Comparar aluguel e parcela pede calma: considere custos fixos, rotina e planos de longo prazo antes de decidir.", "Calculadora e contas do mês sobre a mesa."),
-        ("O peso do aluguel no mês", "Quem paga aluguel conhece o peso desse custo no mês. Organizar as contas é o começo de qualquer planejamento de compra.", "Contas do mês organizadas em um caderno."),
-        ("Planejar o mês com o lar em mente", "Um planejamento mensal simples mostra para onde vai o dinheiro e ajuda a organizar o sonho da casa própria com realismo.", "Planejamento mensal com o lar em mente."),
+    ("CONTA", "Carrossel", "Custo total do mês além da parcela, sem prometer valor", [
+        ("A parcela cabe, mas o mês fecha?",
+         "Condomínio, transporte, mercado e manutenção entram na conta do mês. Exemplo ilustrativo com premissas: não é promessa de parcela nem de aprovação.",
+         "O custo da rotina pode mudar até quando a casa nova fica no mesmo bairro."),
+        ("O custo que ninguém mostra no anúncio",
+         "Anúncio mostra parcela. A vida real cobra condomínio, deslocamento e imprevistos. Exemplo ilustrativo com premissas: não é promessa de valor.",
+         "Comparar bairros pelo trajeto de porta a porta conta mais sobre a rotina."),
+        ("Planejar o mês inteiro",
+         "Antes de decidir, some moradia, transporte e rotina. Exemplo ilustrativo com premissas: não é promessa, é método de planejamento.",
+         "Uma planilha simples do mês evita descobrir o aperto depois da mudança."),
     ]),
-    ("FAMILIA", "Família", "Contar histórias da família fictícia oficial, sempre identificada.", [
-        ("A família Carlos e Sandra", "Carlos e Sandra conversam sobre o primeiro imóvel da família enquanto Duda brinca com Bob, o cachorro de coleira azul. Personagens fictícios: a história ilustra situações do dia a dia.", "Família fictícia conversando na sala."),
-        ("Duda e Bob na casa nova", "Duda imagina o quarto novo e Bob, o cachorro de coleira azul, já escolheu o canto do quintal. Personagens fictícios: a história ilustra situações do dia a dia.", "Criança e cachorro imaginando a casa nova."),
-        ("Um lar para Carlos, Sandra e Duda", "Carlos, Sandra e Duda sonham com um lar com espaço para brincar e receber a família. Personagens fictícios: a história ilustra situações do dia a dia.", "Família fictícia sonhando com o novo lar."),
+    ("FAMILIA", "Reels", "Identificação com a família fictícia oficial", [
+        ("E o passeio com o Bob?",
+         "Personagens fictícios: Carlos, Sandra, Duda e Bob. A calçada do bairro entrou na escolha da família fictícia.",
+         "Personagens fictícios: Carlos e Sandra gostaram da sala. Duda pensou no caminho para passear com Bob."),
+        ("O som da rua entra na sala?",
+         "Personagens fictícios: Carlos, Sandra, Duda e Bob. Uma visita tranquila deixou uma dúvida sobre o trânsito.",
+         "Personagens fictícios: Sandra quis ouvir a rua no fim do dia. Carlos pensou no descanso de Duda e Bob."),
+        ("Onde guardar a bicicleta?",
+         "Personagens fictícios: Carlos, Sandra, Duda e Bob. A bicicleta da Duda mudou o olhar sobre a planta.",
+         "Personagens fictícios: Carlos e Sandra imaginaram a entrada com a bicicleta e a caminha do Bob."),
     ]),
-    ("CONVERSA", "Conversa", "Convidar para uma conversa aberta com o corretor.", [
-        ("Conversa aberta sobre o primeiro lar", "Uma conversa aberta com um corretor ajuda a entender o caminho: dúvidas sobre documentos, bairros e etapas fazem parte do começo.", "Conversa aberta em um café do bairro."),
-        ("Pergunte sem pressa", "Toda dúvida merece resposta com calma. Perguntar sobre o processo é parte natural de quem compra o primeiro imóvel.", "Perguntas anotadas antes da conversa."),
-        ("Comece pela conversa", "O começo pode ser uma conversa: entender o momento da família e os próximos passos, sem pressa e sem compromisso.", "Conversa inicial sobre o primeiro lar."),
+    ("CONVERSA", "Reels", "Fechar a semana convidando para conversa qualificada", [
+        ("Comece por uma conversa",
+         "Não por uma visita aleatória. Uma conversa curta organiza renda, região e momento, e a visita passa a fazer sentido.",
+         "A dúvida mais útil é saber quais critérios oficiais se aplicam hoje ao seu perfil."),
+        ("Sua dúvida vira plano",
+         "Traga a dúvida do jeito que ela está. A conversa transforma dúvida solta em próximo passo concreto.",
+         "Uma regra citada em vídeo antigo pode ter mudado. A data da informação importa."),
+        ("O próximo passo é simples",
+         "Você chama, a gente conversa sobre o seu momento e só visita o que fizer sentido para a sua rotina.",
+         "Ouvir uma experiência ajuda a formular perguntas. Cada situação precisa ser analisada."),
     ]),
 ]
 
 
 def _cta(keyword):
-    return f"Envie {keyword} no WhatsApp para conversar com André Fernandes"
+    return f"Envie {keyword} no WhatsApp para conversar sobre seu primeiro imóvel."
 
 
-def _montar_peca(job, idx, tema, opcao, perfil, keyword):
-    title, body, cena = opcao
-    if not keyword:
-        keyword = f"{tema[0]}-S1-{uuid4().hex[:8].upper()}"
+def _montar_peca(job_id, idx, tema, opcao, perfil, keyword):
+    base, formato, objetivo, _ = tema
+    titulo, corpo, cena = opcao
     cta = _cta(keyword)
-    caption = f"{title}\n\n{body}\n\n{cta}\n\n{IDENT}\n{FICTICIOS}"
-    script = f"Olá, aqui é André Fernandes, corretor de imóveis. {body} {cta} {IDENT}"
-    visual_text = f"{title}\n{body}\n{cta}\n{FICTICIOS}"
-    return {
-        "id": uuid4().hex,
-        "title": title,
-        "body": body,
-        "format": "Carrossel" if idx % 2 == 0 else "Reels",
-        "keyword": keyword,
-        "cta": cta,
-        "script": script,
-        "caption": caption,
-        "visual_text": visual_text,
-        "objective": tema[2],
-        "justification": f"Tema {tema[1]}: {tema[2]} Cena: {cena}",
-        "theme": tema[0],
-        "status": "revisao",
-        "version": 1,
-        "fonte_oficial": "",
-        "agentes": [a[0] for a in AGENTES],
-    }
+    bairro = perfil.get("bairro", "São Paulo/SP")
+    justificativa = (f"Objetivo: {objetivo}. Público: {perfil.get('publico','quem paga aluguel')}. "
+                     f"Região de atuação: {bairro}. Formato {formato} para "
+                     f"{'alcance e conversa' if formato=='Reels' else 'salvamento e aprofundamento' if formato=='Carrossel' else 'proximidade e resposta rápida'}.")
+    visual = f"{titulo}\n{corpo}\n{cta}"
+    if base == "FAMILIA":
+        visual = f"{titulo}\nPersonagens fictícios: Carlos, Sandra, Duda e Bob.\n{cta}"
+    legenda = (f"{titulo}\n\n{corpo}\n\n{cta}\n\n{compliance.IDENTIFICACAO}\n"
+               f"Atendimento em {bairro}.")
+    if base == "FAMILIA":
+        legenda = (f"{titulo}\n\nPersonagens fictícios: Carlos, Sandra, Duda e Bob.\n{corpo}\n\n"
+                   f"{cta}\n\n{compliance.IDENTIFICACAO}")
+    roteiro = (f"[0-3s gancho] {titulo}\n[3-18s valor] {corpo}\n"
+               f"[18-35s cena] {cena}\n[35-45s CTA] {cta}\n"
+               "Teleprompter: fale olhando para a câmera, frases curtas, legenda na tela igual à fala.")
+    p = dict(
+        id=f"{job_id}-{idx+1}", title=titulo, body=corpo, format=formato,
+        keyword=keyword, cta=cta, script=roteiro, caption=legenda,
+        visual_text=visual, objective=objetivo, justification=justificativa,
+        theme=base, status="revisao", version=1, approved_version=None,
+        fonte_oficial="", agentes=["estrategista", "roteirista", "diretor-arte", "compliance"],
+        fonte_unica_versao=fonte_unica.VERSAO,
+        fonte_unica_hash=fonte_unica.hash_fonte(),
+        travas_versao=fonte_unica.TRAVAS_VERSAO,
+        regiao_autorizada=bairro,
+    )
+    p["checklist_visual"] = travas.checklist_visual(p)
+    ok, faltando, gates = compliance.aprovavel(p)
+    p["checks"] = gates
+    p["compliance_ok"] = ok
+    p["compliance_faltando"] = faltando
+    return p
 
 
-def _ollama_titulos(tema):
-    return [o[0] for o in tema[3]]
+def _ollama_titulos(model, titulos):
+    if not re.fullmatch(r"[a-zA-Z0-9._:-]+", model) or "cloud" in model.lower():
+        raise ValueError("Use um modelo instalado localmente")
+    prompt = ("Reescreva em português do Brasil apenas os títulos abaixo, na mesma ordem, "
+              "sem números, promessas, nomes ou chamadas para ação. "
+              "Retorne JSON {\"titles\": [...]}.\n" + json.dumps(titulos, ensure_ascii=False))
+    payload = json.dumps(dict(model=model, stream=False, format="json", prompt=prompt)).encode()
+    conn = HTTPConnection("127.0.0.1", 11434, timeout=20)
+    try:
+        conn.request("POST", "/api/generate", payload, {"Content-Type": "application/json"})
+        resp = conn.getresponse()
+        if resp.status != 200:
+            raise ConnectionError("Modelo local indisponível")
+        data = json.loads(resp.read(65536))
+    finally:
+        conn.close()
+    titles = json.loads(data["response"])["titles"]
+    if len(titles) != len(titulos) or not all(isinstance(t, str) and 6 <= len(t) <= 80 for t in titles):
+        raise ValueError("Títulos inválidos do modelo local")
+    return titles
 
 
 def gerar_semana(job_id, perfil=None, semana_offset=0, count=7):
+    """Retorna (pecas, registro) — registro identifica modelo e agentes."""
     perfil = perfil or {}
-    temas = TEMAS[:count] if count in (1, 7) else TEMAS
+    rng = random.Random(f"{job_id}:{semana_offset}")
+    temas = TEMAS if count == 7 else rng.sample(TEMAS, count)
+    escolhidas = []
+    for tema in temas:
+        opcoes = tema[3]
+        escolhidas.append((tema, opcoes[(semana_offset + rng.randrange(len(opcoes))) % len(opcoes)]))
+    modelo = "motor-local-deterministico"
+    nota_modelo = "Sem rede e sem despesa; geração local registrada."
+    titulos = [op[0] for _, op in escolhidas]
+    ollama = os.getenv("OLLAMA_MODEL")
+    if ollama:
+        try:
+            novos = _ollama_titulos(ollama, titulos)
+            escolhidas = [(tema, (novos[i], op[1], op[2]))
+                          for i, (tema, op) in enumerate(escolhidas)]
+            modelo = f"ollama-local:{ollama}"
+            nota_modelo = "Títulos reescritos por modelo local; corpo do motor local."
+        except Exception as exc:  # adaptador falhou: registra e segue local
+            nota_modelo = f"Adaptador Ollama falhou ({type(exc).__name__}); motor local assumiu."
     pecas = []
-    for idx, tema in enumerate(temas):
-        opcao = tema[3][semana_offset % len(tema[3])]
-        keyword = f"{tema[0]}-S{semana_offset + 1}-{str(job_id)[:8].upper()}"
-        pecas.append(_montar_peca(job_id, idx, tema, opcao, perfil, keyword))
-    registro = {
-        "modelo": "motor-local-deterministico",
-        "nota_modelo": "Motor local determinístico, sem modelo externo.",
-        "agentes": [a[0] for a in AGENTES],
-        "estrategia": {
-            "semana_offset": semana_offset,
-            "count": count,
-            "temas": [t[0] for t in temas],
-            "publico": perfil.get("publico", ""),
-            "bairro": perfil.get("bairro", ""),
-        },
-    }
+    palavras = [
+        ["COMECO","FGTS","VISITA","PROCESSO","CONTA","FAMILIA","CONVERSA"],
+        ["INICIO","ENTRADA","BAIRRO","FILTRO","MES","LAR","DUVIDA"],
+        ["PASSO","SALDO","RUA","ORDEM","BOLSO","BOB","PLANO"],
+        ["CHAVE","EXTRATO","ROTINA","CRITERIO","ORCAMENTO","CASA","PERGUNTA"],
+    ]
+    semana_idx = max(0, int(semana_offset or 0))
+    tokens_in = tokens_out = 0
+    groq_ok = groq_falhas = 0
+    for i, (tema, opcao) in enumerate(escolhidas):
+        base_idx = [t[0] for t in TEMAS].index(tema[0])
+        keyword = palavras[semana_idx % len(palavras)][base_idx]
+        if semana_idx >= len(palavras):
+            # Sem número no texto visível: a trava T3 bloqueia número sem fonte.
+            # Usa letra, não número, para diferenciar a semana.
+            keyword = f"{keyword}-{chr(65 + (semana_idx - len(palavras)) % 26)}"
+        if count == 1:
+            # Peça avulsa precisa unicidade no banco; semana usa palavra natural pura.
+            # Sufixo só com letras: dígito na palavra-chave cai na trava T3.
+            _sufixo = str(job_id)[:4].upper().translate(str.maketrans("0123456789", "ABCDEFGHIJ"))
+            keyword = f"{keyword}-{_sufixo}"
+        opcao_final = opcao
+        if groq_client.disponivel():
+            try:
+                dados, uso = _groq_peca(tema, opcao, perfil, keyword)
+                opcao_final = (dados["titulo"], dados["corpo"], dados["cena"])
+                tokens_in += uso["tokens_in"]; tokens_out += uso["tokens_out"]
+                modelo = f"groq:{uso['modelo']}"
+                groq_ok += 1
+            except Exception as exc:
+                groq_falhas += 1
+                nota_modelo = f"Groq falhou em peça ({type(exc).__name__}); fallback local rotulado assumiu essa peça."
+        pecas.append(_montar_peca(job_id, i, tema, opcao_final, perfil, keyword))
+    if groq_ok:
+        nota_modelo = (f"Groq real peça por peça: {groq_ok} ok, {groq_falhas} fallback local. "
+                       "Custo registrado 0 no plano gratuito/limites.")
+    elif groq_falhas:
+        modelo = "motor-local-deterministico (fallback rotulado)"
+    registro = dict(modelo=modelo, nota_modelo=nota_modelo,
+                    **fonte_unica.registro(),
+                    tokens_in=tokens_in, tokens_out=tokens_out, custo_usd=0.0,
+                    semana=semana_idx + 1,
+                    agentes=[a[0] for a in AGENTES],
+                    estrategia=[dict(tema=t[0], objetivo=t[2]) for t in temas])
     return pecas, registro
+
+
+def _groq_peca(tema, opcao, perfil, keyword):
+    base, formato, objetivo, _ = tema
+    prompt = (
+        "Contexto compacto: André Fernandes, Corretor de Imóveis, CRECI 265764-F, "
+        f"São Paulo/SP, MCMV, público {perfil.get('publico','quem paga aluguel')}, "
+        f"região {perfil.get('bairro','São Paulo/SP')}. Tema {base}, formato {formato}, "
+        f"objetivo: {objetivo}. Palavra-chave fixa: {keyword}. "
+        "Crie UMA peça com gancho forte, dor concreta, valor prático e cena falável. "
+        "Proibido prometer aprovação, taxa, subsídio, valor liberado, entrada zero ou viralização. "
+        "Sem números, preços ou regras sem fonte. Se citar Carlos/Sandra/Duda/Bob, inclua 'personagens fictícios'. "
+        'JSON exato com chaves titulo, corpo e cena. '
+        f"Referência local, reescreva melhor sem copiar: {opcao[0]} | {opcao[1]}"
+    )
+    dados, uso = groq_client.completar(prompt)
+    if set(dados) != {"titulo", "corpo", "cena"}:
+        raise ValueError("JSON Groq fora do esquema")
+    titulo, corpo, cena = (str(dados[k]).strip() for k in ("titulo", "corpo", "cena"))
+    if not (6 <= len(titulo) <= 90 and 40 <= len(corpo) <= 700 and 20 <= len(cena) <= 400):
+        raise ValueError("JSON Groq com tamanhos inválidos")
+    return {"titulo": titulo, "corpo": corpo, "cena": cena}, uso

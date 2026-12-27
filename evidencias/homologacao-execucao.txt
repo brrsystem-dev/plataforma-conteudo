@@ -1,0 +1,5 @@
+semana offset=0 job=fc7e63c4 status=Concluída modelo=motor-local-deterministico pecas=7 keywords=['COMECO', 'FGTS', 'VISITA', 'PROCESSO', 'CONTA', 'FAMILIA', 'CONVERSA'] compliance=[True, True, True, True, True, True, True] etapas=['tentativa-registrada', 'estrategia', 'geracao', 'compliance-9-gates', 'persistido']
+semana offset=1 job=33e94a0f status=Concluída modelo=motor-local-deterministico pecas=7 keywords=['COMECO2', 'FGTS2', 'VISITA2', 'PROCESSO2', 'CONTA2', 'FAMILIA2', 'CONVERSA2'] compliance=[True, True, True, True, True, True, True] etapas=['tentativa-registrada', 'estrategia', 'geracao', 'compliance-9-gates', 'persistido']
+semana offset=2 job=2e30141f status=Concluída modelo=motor-local-deterministico pecas=7 keywords=['COMECO3', 'FGTS3', 'VISITA3', 'PROCESSO3', 'CONTA3', 'FAMILIA3', 'CONVERSA3'] compliance=[True, True, True, True, True, True, True] etapas=['tentativa-registrada', 'estrategia', 'geracao', 'compliance-9-gates', 'persistido']
+frase proibida indireta: {'Sem promessa de aprovação ou resultado': False, 'Sem promessa de taxa': True, 'Sem promessa de subsídio': True, 'Sem promessa de viralização': True}
+total pecas 21 keywords unicas 21

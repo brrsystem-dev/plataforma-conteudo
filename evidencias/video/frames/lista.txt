@@ -1,0 +1,13 @@
+file 'cena-1.png'
+duration 2
+file 'cena-2.png'
+duration 2
+file 'cena-3.png'
+duration 2
+file 'cena-4.png'
+duration 2
+file 'cena-5.png'
+duration 2
+file 'cena-6.png'
+duration 2
+file 'cena-6.png'

@@ -1,0 +1,30 @@
+test_fallback_local_rotulado (test_groq_mock.GroqMockTest.test_fallback_local_rotulado) ... ok
+test_groq_real_mock_peca_por_peca (test_groq_mock.GroqMockTest.test_groq_real_mock_peca_por_peca) ... ok
+test_promessa_indireta_nova (test_groq_mock.GroqMockTest.test_promessa_indireta_nova) ... ok
+test_promessa_indireta_bloqueada (test_plataforma.ComplianceTest.test_promessa_indireta_bloqueada) ... ok
+test_promessas_diretas_bloqueadas (test_plataforma.ComplianceTest.test_promessas_diretas_bloqueadas) ... ok
+test_texto_seguro_passa (test_plataforma.ComplianceTest.test_texto_seguro_passa) ... ok
+test_arte_dimensoes (test_plataforma.FunilMarcaArteTest.test_arte_dimensoes) ... ok
+test_funil_completo (test_plataforma.FunilMarcaArteTest.test_funil_completo) ... ok
+test_marca_persistente (test_plataforma.FunilMarcaArteTest.test_marca_persistente) ... ok
+test_idempotencia_mesma_chave (test_plataforma.GeracaoTest.test_idempotencia_mesma_chave) ... ok
+test_persistencia_reabrir_banco (test_plataforma.GeracaoTest.test_persistencia_reabrir_banco) ... ok
+test_tres_semanas_21_propostas_sem_duplicacao (test_plataforma.GeracaoTest.test_tres_semanas_21_propostas_sem_duplicacao) ... ok
+test_aprovacao_exclusiva_e_bloqueio_apos_alteracao (test_plataforma.VersaoAprovacaoTest.test_aprovacao_exclusiva_e_bloqueio_apos_alteracao) ... ok
+test_edicao_com_promessa_bloqueia_aprovacao (test_plataforma.VersaoAprovacaoTest.test_edicao_com_promessa_bloqueia_aprovacao) ... ok
+test_export_trava_sem_marca_e_libera_com_marca (test_plataforma.VersaoAprovacaoTest.test_export_trava_sem_marca_e_libera_com_marca) ... ok
+test_regeneracao_parcial (test_plataforma.VersaoAprovacaoTest.test_regeneracao_parcial) ... ok
+test_bairro_autorizado_no_perfil_passa (test_travas.TravasTest.test_bairro_autorizado_no_perfil_passa) ... ok
+test_checklist_visual_registrado_e_placeholder_bloqueia (test_travas.TravasTest.test_checklist_visual_registrado_e_placeholder_bloqueia) ... ok
+test_familia_identidade_contraditoria_bloqueia (test_travas.TravasTest.test_familia_identidade_contraditoria_bloqueia) ... ok
+test_familia_sem_rotulo_ficticio_bloqueia (test_travas.TravasTest.test_familia_sem_rotulo_ficticio_bloqueia) ... ok
+test_fonte_unica_desatualizada_bloqueia (test_travas.TravasTest.test_fonte_unica_desatualizada_bloqueia) ... ok
+test_inventados_bloqueiam (test_travas.TravasTest.test_inventados_bloqueiam) ... ok
+test_numero_com_exemplo_rotulado_passa_t3 (test_travas.TravasTest.test_numero_com_exemplo_rotulado_passa_t3) ... ok
+test_numero_sem_fonte_ou_exemplo_bloqueia (test_travas.TravasTest.test_numero_sem_fonte_ou_exemplo_bloqueia) ... ok
+test_semana_limpa_passa_travas_e_registra_fonte (test_travas.TravasTest.test_semana_limpa_passa_travas_e_registra_fonte) ... ok
+
+----------------------------------------------------------------------
+Ran 25 tests in 0.957s
+
+OK
