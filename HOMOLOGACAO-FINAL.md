@@ -1,7 +1,7 @@
 # Homologação final — execução dos agentes (2026-12-26)
 
 ## Entregue e provado
-- Cliente Groq real em `groq_client.py`: lê `GROQ_API_KEY` só do ambiente, endpoint OpenAI-compatible da Groq, modelo padrão `openai/gpt-oss-120b` (override `GROQ_MODEL`), JSON estruturado, sem registrar segredo.
+- Cliente Groq real em `groq_client.py`: lê `GROQ_API_KEY` só do ambiente, endpoint OpenAI-compatible da Groq, modelo padrão `openai/gpt-oss-20b` (override `GROQ_MODEL`), JSON estruturado, sem registrar segredo.
 - Geração peça por peça com contexto compacto (André/CRECI/SP/MCMV/público/região/tema/objetivo/palavra fixa), validação de esquema e tamanhos, compliance 9/9 depois da IA.
 - Fallback local rotulado por peça se Groq falhar; histórico/registro com modelo, tokens_in, tokens_out, custo_usd=0 no gratuito/limites e semana corrigida (offset 0 = semana 1).
 - CTA natural curto na semana: COMECO, FGTS, VISITA, PROCESSO, CONTA, FAMILIA, CONVERSA; semanas seguintes usam palavras naturais diferentes, sem COMECO2/FGTS3 nas primeiras 4 semanas.
@@ -12,7 +12,7 @@
 
 ## Como ligar em produção
 1. No Render, manter `GROQ_API_KEY` como variável secreta (valor nunca em código/chat/Drive).
-2. Deploy deste pacote. Gerar semana e conferir Histórico: modelo `groq:openai/gpt-oss-120b`, tokens >0, custo 0.
+2. Deploy deste pacote. Gerar semana e conferir Histórico: modelo `groq:openai/gpt-oss-20b`, tokens >0, custo 0.
 3. Se aparecer fallback, o histórico nomeia a falha; corrigir causa sem defender entrega.
 
 ## Limites honestos restantes

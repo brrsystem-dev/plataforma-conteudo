@@ -19,7 +19,7 @@ PLATAFORMA_SENHA='escolha-uma-senha-local' python3 app.py
 ```
 
 Variáveis: `PORT` (8050), `DB` (data/plataforma.sqlite3),
-`PLATAFORMA_SEGREDO` (assinatura da sessão), `GROQ_API_KEY` (opcional, só em variável secreta: modelo gratuito `openai/gpt-oss-120b`, gera peça por peça, com tokens registrados no histórico; sem ela, motor local determinístico, sem rede e sem despesa — o modelo usado fica registrado), `OLLAMA_MODEL` (opcional local).
+`PLATAFORMA_SEGREDO` (assinatura da sessão), `GROQ_API_KEY` (opcional, só em variável secreta: modelo gratuito `openai/gpt-oss-20b`, gera peça por peça, com tokens registrados no histórico; sem ela, motor local determinístico, sem rede e sem despesa — o modelo usado fica registrado), `OLLAMA_MODEL` (opcional local).
 
 ## O que funciona
 

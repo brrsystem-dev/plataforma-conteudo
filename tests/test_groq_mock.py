@@ -10,8 +10,8 @@ class GroqMockTest(unittest.TestCase):
         chamadas=[]
         def transport(payload):
             chamadas.append(payload)
-            self.assertEqual(payload["model"], "openai/gpt-oss-120b")
-            return {"model":"openai/gpt-oss-120b",
+            self.assertEqual(payload["model"], "openai/gpt-oss-20b")
+            return {"model":"openai/gpt-oss-20b",
                     "choices":[{"message":{"content":json.dumps({
                         "titulo":"Aluguel todo mês, e o seu plano?",
                         "corpo":"Antes da visita, entenda renda, rotina e região. A conversa organiza o próximo passo sem promessa e sem visita aleatória.",
@@ -20,7 +20,7 @@ class GroqMockTest(unittest.TestCase):
         groq_client.TRANSPORT = transport
         pecas, reg = editorial.gerar_semana("mock-job", {}, 0, 7)
         self.assertEqual(len(chamadas), 7)
-        self.assertEqual(reg["modelo"], "groq:openai/gpt-oss-120b")
+        self.assertEqual(reg["modelo"], "groq:openai/gpt-oss-20b")
         self.assertEqual((reg["tokens_in"], reg["tokens_out"], reg["custo_usd"]), (840,560,0.0))
         self.assertEqual([p["keyword"] for p in pecas],
                          ["COMECO","FGTS","VISITA","PROCESSO","CONTA","FAMILIA","CONVERSA"])

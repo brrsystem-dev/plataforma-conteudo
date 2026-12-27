@@ -1,7 +1,7 @@
 """Cliente Groq real (OpenAI-compatible), sem dependências externas.
 Lê GROQ_API_KEY somente do ambiente. Nunca registra a chave."""
 import json, os, urllib.request, urllib.error
-MODEL = "openai/gpt-oss-120b"
+MODEL = "openai/gpt-oss-20b"
 ENDPOINT = "https://api.groq.com/openai/v1/chat/completions"
 # Injetável em testes (mock), sem rede e sem chave real.
 TRANSPORT = None
