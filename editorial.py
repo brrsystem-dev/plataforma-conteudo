@@ -275,6 +275,11 @@ def _groq_peca(tema, opcao, perfil, keyword):
     if set(dados) != {"titulo", "corpo", "cena"}:
         raise ValueError("JSON Groq fora do esquema")
     titulo, corpo, cena = (str(dados[k]).strip() for k in ("titulo", "corpo", "cena"))
-    if not (6 <= len(titulo) <= 90 and 40 <= len(corpo) <= 700 and 20 <= len(cena) <= 400):
+    # O Groq escreve mais longo que o motor local. Em vez de rejeitar a peça
+    # e cair no fallback, aceita o texto maior e corta no limite útil.
+    titulo = titulo[:90]
+    corpo = corpo[:700]
+    cena = cena[:400]
+    if not (6 <= len(titulo) and 40 <= len(corpo) and 20 <= len(cena)):
         raise ValueError("JSON Groq com tamanhos inválidos")
     return {"titulo": titulo, "corpo": corpo, "cena": cena}, uso
