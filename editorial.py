@@ -224,6 +224,12 @@ def gerar_semana(job_id, perfil=None, semana_offset=0, count=7):
         if groq_client.disponivel():
             try:
                 dados, uso = _groq_peca(tema, opcao, perfil, keyword)
+                _candidata = _montar_peca(job_id, i, tema,
+                                          (dados["titulo"], dados["corpo"], dados["cena"]),
+                                          perfil, keyword)
+                _ok, _faltando, _gates = compliance.aprovavel(_candidata)
+                if not _ok:
+                    raise ValueError(f"Compliance bloqueou {tema[0]}: {_faltando}")
                 opcao_final = (dados["titulo"], dados["corpo"], dados["cena"])
                 tokens_in += uso["tokens_in"]; tokens_out += uso["tokens_out"]
                 modelo = f"groq:{uso['modelo']}"
