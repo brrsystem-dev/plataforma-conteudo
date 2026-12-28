@@ -229,7 +229,13 @@ def gerar_semana(job_id, perfil=None, semana_offset=0, count=7):
                                           perfil, keyword)
                 _ok, _faltando, _gates = compliance.aprovavel(_candidata)
                 if not _ok:
-                    raise ValueError(f"Compliance bloqueou {tema[0]}: {_faltando}")
+                    dados, uso = _groq_peca(tema, opcao, perfil, keyword, retry=True)
+                    _candidata = _montar_peca(job_id, i, tema,
+                                              (dados["titulo"], dados["corpo"], dados["cena"]),
+                                              perfil, keyword)
+                    _ok, _faltando, _gates = compliance.aprovavel(_candidata)
+                    if not _ok:
+                        raise ValueError(f"Compliance bloqueou {tema[0]}: {_faltando}")
                 opcao_final = (dados["titulo"], dados["corpo"], dados["cena"])
                 tokens_in += uso["tokens_in"]; tokens_out += uso["tokens_out"]
                 modelo = f"groq:{uso['modelo']}"
@@ -255,7 +261,7 @@ def gerar_semana(job_id, perfil=None, semana_offset=0, count=7):
     return pecas, registro
 
 
-def _groq_peca(tema, opcao, perfil, keyword):
+def _groq_peca(tema, opcao, perfil, keyword, retry=False):
     base, formato, objetivo, _ = tema
     # Sem número de documento no prompt: o filtro de dados pessoais da Groq
     # barrou peças com o CRECI (HTTP 400 PII filter). A identificação completa
@@ -271,6 +277,9 @@ def _groq_peca(tema, opcao, perfil, keyword):
         'JSON exato com chaves titulo, corpo e cena. '
         f"Referência local, reescreva melhor sem copiar: {opcao[0]} | {opcao[1]}"
     )
+    if retry:
+        prompt += (" Reescreva sem usar nenhuma destas palavras: aprovado, aprovada, "
+                   "garantido, garantia, certeza, certo, liberado, fácil, sem erro.")
     dados, uso = groq_client.completar(prompt)
     if set(dados) != {"titulo", "corpo", "cena"}:
         raise ValueError("JSON Groq fora do esquema")
