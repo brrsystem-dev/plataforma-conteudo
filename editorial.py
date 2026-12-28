@@ -257,9 +257,12 @@ def gerar_semana(job_id, perfil=None, semana_offset=0, count=7):
 
 def _groq_peca(tema, opcao, perfil, keyword):
     base, formato, objetivo, _ = tema
+    # Sem número de documento no prompt: o filtro de dados pessoais da Groq
+    # barrou peças com o CRECI (HTTP 400 PII filter). A identificação completa
+    # continua na legenda e na arte, fora do prompt.
     prompt = (
-        "Contexto compacto: André Fernandes, Corretor de Imóveis, CRECI 265764-F, "
-        f"São Paulo/SP, MCMV, público {perfil.get('publico','quem paga aluguel')}, "
+        "Contexto compacto: corretor de imóveis em São Paulo/SP, MCMV, "
+        f"público {perfil.get('publico','quem paga aluguel')}, "
         f"região {perfil.get('bairro','São Paulo/SP')}. Tema {base}, formato {formato}, "
         f"objetivo: {objetivo}. Palavra-chave fixa: {keyword}. "
         "Crie UMA peça com gancho forte, dor concreta, valor prático e cena falável. "
