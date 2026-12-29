@@ -54,7 +54,7 @@ GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 
 CONFLITOS = [
     "Posicionamento vigente: São Paulo inteira. Zona Sul só como campanha ou série, nunca fachada.",
-    "Marca dágua @Afernandescorretor nas peças. CRECI na peça em anúncio de imóvel/venda ou quando Andre mandar; informativo MCMV sem CRECI por decisão dele, risco legal registrado.",
+    "Marca dágua @Afernandescorretor nas peças. CRECI na peça só quando Andre quiser/comandar explicitamente, nunca automaticamente; risco legal registrado.",
     "Cor livre por tema. Paleta do manual é referência, não trava.",
     "Cury em formalização e comissão: não confirmados. Não usar em peça sem confirmação do Andre.",
     "Taxas e subfaixa MCMV 2027: fontes divergiram. Nenhum número sem fonte oficial vigente com data.",
@@ -569,7 +569,7 @@ def arte_pagina_svg(peca, indice):
 
     Hierarquia editorial: série, título condensado gigante, um fato por
     página, diagonal de cor livre por tema, margem segura e CTA único no
-    fechamento. Marca dágua @Afernandescorretor; CRECI só anúncio imóvel/venda ou comando Andre.
+    fechamento. Marca dágua @Afernandescorretor; CRECI só comando explícito Andre, nunca automático.
     """
     from xml.sax.saxutils import escape as xesc
     paginas = peca.get("paginas") or [{"titulo": peca.get("titulo", ""), "texto": peca.get("legenda", "")}]
@@ -647,7 +647,7 @@ def arte_pagina_svg(peca, indice):
     # Zona segura inferior esquerda: estratégica, discreta e nunca sobre rosto.
     partes.append(f"<rect x='58' y='1196' width='392' height='58' rx='29' fill='#202722' opacity='0.62'/>")
     partes.append(f"<text x='82' y='1235' font-family='Inter, Arial' font-size='29' font-weight='800' fill='#F4F4F1' opacity='0.94'>{xesc(marca)}</text>")
-    if peca.get("creci_na_peca") or peca.get("tipo_peca") in ("anuncio_imovel", "venda"):
+    if peca.get("creci_na_peca") is True:
         partes.append(f"<text x='72' y='1282' font-family='Inter, Arial' font-size='27' font-weight='700' fill='{texto_cor}' opacity='0.82'>CRECI-SP 265764-F</text>")
     partes.append(
         f"<text x='1008' y='1280' text-anchor='end' font-family='Inter, Arial' "
