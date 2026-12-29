@@ -1,0 +1,1266 @@
+{
+  "media": 94.4,
+  "diversidade": 97.0,
+  "capas": [
+    {
+      "tema": "Primeiro imóvel",
+      "direcao": "A",
+      "config": {
+        "familia": "Horizonte",
+        "foto": "sintetica-0",
+        "titulo": "Meu primeiro apê",
+        "sub": "O que conferir antes de visitar",
+        "cta": "Ver o roteiro",
+        "estilo": "Pílula",
+        "cor": "#ffa777",
+        "zoom": 105,
+        "area": [
+          22,
+          15,
+          55,
+          53
+        ]
+      },
+      "familia": "Horizonte",
+      "nota": 95.6,
+      "notas": {
+        "foto": 16.4,
+        "tipo": 15,
+        "respiro": 10,
+        "contraste": 15,
+        "marca": 15,
+        "cta_cor": 10,
+        "mobile": 9.2,
+        "colisoes": 5
+      },
+      "contraste": 14.77,
+      "contraste_cta": 11.05,
+      "ocupacao": 0.5674,
+      "amostragem": 0.4444,
+      "margem": 66,
+      "tamanhos": {
+        "titulo": 103,
+        "sub": 44,
+        "marca": 36,
+        "cta": 42
+      },
+      "linhas": {
+        "titulo": [
+          [
+            66,
+            867,
+            853,
+            99
+          ]
+        ],
+        "sub": [
+          [
+            66,
+            1058,
+            587,
+            41
+          ]
+        ],
+        "marca": [
+          [
+            612,
+            1206,
+            371,
+            32
+          ]
+        ],
+        "cta": [
+          [
+            180,
+            1207,
+            247,
+            30
+          ]
+        ]
+      },
+      "foto": [
+        0,
+        0,
+        1080,
+        766
+      ],
+      "protegido": [
+        228,
+        82,
+        624,
+        601
+      ],
+      "marca": [
+        576,
+        1170,
+        444,
+        104
+      ],
+      "botao": [
+        66,
+        1170,
+        474,
+        104
+      ],
+      "cor": "#ffa777",
+      "cta": "Ver o roteiro"
+    },
+    {
+      "tema": "Primeiro imóvel",
+      "direcao": "B",
+      "config": {
+        "familia": "Portal",
+        "foto": "sintetica-0",
+        "titulo": "Meu primeiro apê",
+        "sub": "O que conferir antes de visitar",
+        "cta": "Ver o roteiro",
+        "estilo": "Bloco",
+        "cor": "#e76944",
+        "zoom": 100,
+        "area": [
+          22,
+          15,
+          55,
+          53
+        ]
+      },
+      "familia": "Portal",
+      "nota": 92.2,
+      "notas": {
+        "foto": 14.1,
+        "tipo": 15,
+        "respiro": 10,
+        "contraste": 13.9,
+        "marca": 15,
+        "cta_cor": 10,
+        "mobile": 9.2,
+        "colisoes": 5
+      },
+      "contraste": 14.16,
+      "contraste_cta": 6.5,
+      "ocupacao": 0.4625,
+      "amostragem": 0.5063,
+      "margem": 92,
+      "tamanhos": {
+        "titulo": 106,
+        "sub": 44,
+        "marca": 36,
+        "cta": 42
+      },
+      "linhas": {
+        "titulo": [
+          [
+            132,
+            906,
+            816,
+            98
+          ]
+        ],
+        "sub": [
+          [
+            246,
+            1094,
+            587,
+            41
+          ]
+        ],
+        "marca": [
+          [
+            92,
+            1223,
+            371,
+            32
+          ]
+        ],
+        "cta": [
+          [
+            668,
+            1224,
+            247,
+            30
+          ]
+        ]
+      },
+      "foto": [
+        66,
+        56,
+        948,
+        780
+      ],
+      "protegido": [
+        275,
+        195,
+        521,
+        502
+      ],
+      "marca": [
+        54,
+        1190,
+        446,
+        98
+      ],
+      "botao": [
+        556,
+        1190,
+        470,
+        98
+      ],
+      "cor": "#e76944",
+      "cta": "Ver o roteiro"
+    },
+    {
+      "tema": "Primeiro imóvel",
+      "direcao": "C",
+      "config": {
+        "familia": "Panorama",
+        "foto": "sintetica-0",
+        "titulo": "Meu primeiro apê",
+        "sub": "O que conferir antes de visitar",
+        "cta": "Ver o roteiro",
+        "estilo": "Contorno",
+        "cor": "#8cded5",
+        "zoom": 100,
+        "area": [
+          22,
+          15,
+          55,
+          53
+        ]
+      },
+      "familia": "Panorama",
+      "nota": 95.3,
+      "notas": {
+        "foto": 16.1,
+        "tipo": 15,
+        "respiro": 10,
+        "contraste": 15,
+        "marca": 15,
+        "cta_cor": 10,
+        "mobile": 9.2,
+        "colisoes": 5
+      },
+      "contraste": 17.58,
+      "contraste_cta": 17.58,
+      "ocupacao": 0.5541,
+      "amostragem": 0.4444,
+      "margem": 60,
+      "tamanhos": {
+        "titulo": 110,
+        "sub": 44,
+        "marca": 36,
+        "cta": 42
+      },
+      "linhas": {
+        "titulo": [
+          [
+            109,
+            100,
+            911,
+            106
+          ]
+        ],
+        "sub": [
+          [
+            433,
+            1104,
+            587,
+            41
+          ]
+        ],
+        "marca": [
+          [
+            98,
+            1228,
+            371,
+            32
+          ]
+        ],
+        "cta": [
+          [
+            666,
+            1229,
+            247,
+            30
+          ]
+        ]
+      },
+      "foto": [
+        0,
+        298,
+        1080,
+        748
+      ],
+      "protegido": [
+        238,
+        386,
+        594,
+        572
+      ],
+      "marca": [
+        60,
+        1190,
+        446,
+        108
+      ],
+      "botao": [
+        558,
+        1190,
+        462,
+        108
+      ],
+      "cor": "#8cded5",
+      "cta": "Ver o roteiro"
+    },
+    {
+      "tema": "Mobilidade",
+      "direcao": "A",
+      "config": {
+        "familia": "Coluna",
+        "foto": "sintetica-1",
+        "titulo": "Bairro e rotina",
+        "sub": "Faça o trajeto em horário de pico",
+        "cta": "Comparar rotas",
+        "estilo": "Linha",
+        "cor": "#f5c355",
+        "zoom": 100,
+        "area": [
+          35,
+          25,
+          30,
+          50
+        ]
+      },
+      "familia": "Coluna",
+      "nota": 92.2,
+      "notas": {
+        "foto": 15.0,
+        "tipo": 15,
+        "respiro": 8.0,
+        "contraste": 15,
+        "marca": 15,
+        "cta_cor": 10,
+        "mobile": 9.2,
+        "colisoes": 5
+      },
+      "contraste": 15.77,
+      "contraste_cta": 15.77,
+      "ocupacao": 0.5306,
+      "amostragem": 0.3556,
+      "margem": 48,
+      "tamanhos": {
+        "titulo": 88,
+        "sub": 44,
+        "marca": 36,
+        "cta": 42
+      },
+      "linhas": {
+        "titulo": [
+          [
+            48,
+            409,
+            333,
+            65
+          ],
+          [
+            48,
+            499,
+            246,
+            65
+          ]
+        ],
+        "sub": [
+          [
+            48,
+            826,
+            342,
+            41
+          ],
+          [
+            48,
+            875,
+            291,
+            43
+          ]
+        ],
+        "marca": [
+          [
+            70,
+            1216,
+            371,
+            32
+          ]
+        ],
+        "cta": [
+          [
+            99,
+            1064,
+            313,
+            38
+          ]
+        ]
+      },
+      "foto": [
+        507,
+        0,
+        573,
+        1350
+      ],
+      "protegido": [
+        591,
+        338,
+        405,
+        675
+      ],
+      "marca": [
+        48,
+        1180,
+        415,
+        104
+      ],
+      "botao": [
+        48,
+        1030,
+        415,
+        106
+      ],
+      "cor": "#f5c355",
+      "cta": "Comparar rotas"
+    },
+    {
+      "tema": "Mobilidade",
+      "direcao": "B",
+      "config": {
+        "familia": "Janela",
+        "foto": "sintetica-1",
+        "titulo": "Bairro e rotina",
+        "sub": "Faça o trajeto em horário de pico",
+        "cta": "Comparar rotas",
+        "estilo": "Pílula",
+        "cor": "#324f45",
+        "zoom": 105,
+        "area": [
+          35,
+          25,
+          30,
+          50
+        ]
+      },
+      "familia": "Janela",
+      "nota": 93.4,
+      "notas": {
+        "foto": 14.2,
+        "tipo": 15,
+        "respiro": 10,
+        "contraste": 15,
+        "marca": 15,
+        "cta_cor": 10,
+        "mobile": 9.2,
+        "colisoes": 5
+      },
+      "contraste": 17.99,
+      "contraste_cta": 8.97,
+      "ocupacao": 0.4693,
+      "amostragem": 0.4938,
+      "margem": 60,
+      "tamanhos": {
+        "titulo": 96,
+        "sub": 44,
+        "marca": 36,
+        "cta": 42
+      },
+      "linhas": {
+        "titulo": [
+          [
+            235,
+            948,
+            610,
+            68
+          ]
+        ],
+        "sub": [
+          [
+            217,
+            1113,
+            646,
+            43
+          ]
+        ],
+        "marca": [
+          [
+            354,
+            60,
+            371,
+            32
+          ]
+        ],
+        "cta": [
+          [
+            384,
+            1230,
+            313,
+            38
+          ]
+        ]
+      },
+      "foto": [
+        54,
+        154,
+        972,
+        704
+      ],
+      "protegido": [
+        387,
+        251,
+        306,
+        510
+      ],
+      "marca": [
+        318,
+        34,
+        444,
+        84
+      ],
+      "botao": [
+        294,
+        1200,
+        492,
+        98
+      ],
+      "cor": "#324f45",
+      "cta": "Comparar rotas"
+    },
+    {
+      "tema": "Mobilidade",
+      "direcao": "C",
+      "config": {
+        "familia": "Vértice",
+        "foto": "sintetica-1",
+        "titulo": "Bairro e rotina",
+        "sub": "Faça o trajeto em horário de pico",
+        "cta": "Comparar rotas",
+        "estilo": "Bloco",
+        "cor": "#ffd07a",
+        "zoom": 100,
+        "area": [
+          35,
+          25,
+          30,
+          50
+        ]
+      },
+      "familia": "Vértice",
+      "nota": 95.1,
+      "notas": {
+        "foto": 15.9,
+        "tipo": 15,
+        "respiro": 10,
+        "contraste": 15,
+        "marca": 15,
+        "cta_cor": 10,
+        "mobile": 9.2,
+        "colisoes": 5
+      },
+      "contraste": 16.6,
+      "contraste_cta": 14.56,
+      "ocupacao": 0.547,
+      "amostragem": 0.4444,
+      "margem": 60,
+      "tamanhos": {
+        "titulo": 102,
+        "sub": 44,
+        "marca": 36,
+        "cta": 42
+      },
+      "linhas": {
+        "titulo": [
+          [
+            322,
+            903,
+            698,
+            75
+          ]
+        ],
+        "sub": [
+          [
+            374,
+            1074,
+            646,
+            43
+          ]
+        ],
+        "marca": [
+          [
+            98,
+            1207,
+            371,
+            32
+          ]
+        ],
+        "cta": [
+          [
+            630,
+            1204,
+            313,
+            38
+          ]
+        ]
+      },
+      "foto": [
+        0,
+        0,
+        1080,
+        820
+      ],
+      "protegido": [
+        378,
+        140,
+        324,
+        540
+      ],
+      "marca": [
+        60,
+        1170,
+        448,
+        106
+      ],
+      "botao": [
+        554,
+        1170,
+        466,
+        106
+      ],
+      "cor": "#ffd07a",
+      "cta": "Comparar rotas"
+    },
+    {
+      "tema": "Planta",
+      "direcao": "A",
+      "config": {
+        "familia": "Caderno",
+        "foto": "sintetica-2",
+        "titulo": "Cabe na sala?",
+        "sub": "Leve as medidas dos seus móveis",
+        "cta": "Conferir planta",
+        "estilo": "Contorno",
+        "cor": "#226454",
+        "zoom": 100,
+        "area": [
+          36,
+          44,
+          33,
+          33
+        ]
+      },
+      "familia": "Caderno",
+      "nota": 96.6,
+      "notas": {
+        "foto": 17.4,
+        "tipo": 15,
+        "respiro": 10,
+        "contraste": 15,
+        "marca": 15,
+        "cta_cor": 10,
+        "mobile": 9.2,
+        "colisoes": 5
+      },
+      "contraste": 17.62,
+      "contraste_cta": 17.62,
+      "ocupacao": 0.6153,
+      "amostragem": 0.4762,
+      "margem": 66,
+      "tamanhos": {
+        "titulo": 97,
+        "sub": 44,
+        "marca": 36,
+        "cta": 42
+      },
+      "linhas": {
+        "titulo": [
+          [
+            66,
+            111,
+            652,
+            71
+          ]
+        ],
+        "sub": [
+          [
+            66,
+            278,
+            673,
+            34
+          ]
+        ],
+        "marca": [
+          [
+            608,
+            379,
+            371,
+            32
+          ]
+        ],
+        "cta": [
+          [
+            152,
+            375,
+            299,
+            39
+          ]
+        ]
+      },
+      "foto": [
+        72,
+        460,
+        1008,
+        890
+      ],
+      "protegido": [
+        435,
+        786,
+        333,
+        333
+      ],
+      "marca": [
+        574,
+        350,
+        440,
+        90
+      ],
+      "botao": [
+        66,
+        350,
+        470,
+        90
+      ],
+      "cor": "#226454",
+      "cta": "Conferir planta"
+    },
+    {
+      "tema": "Planta",
+      "direcao": "B",
+      "config": {
+        "familia": "Margem",
+        "foto": "sintetica-2",
+        "titulo": "Cabe na sala?",
+        "sub": "Leve as medidas dos seus móveis",
+        "cta": "Conferir planta",
+        "estilo": "Linha",
+        "cor": "#a13721",
+        "zoom": 105,
+        "area": [
+          36,
+          44,
+          33,
+          33
+        ]
+      },
+      "familia": "Margem",
+      "nota": 92.1,
+      "notas": {
+        "foto": 14.9,
+        "tipo": 15,
+        "respiro": 8.0,
+        "contraste": 15,
+        "marca": 15,
+        "cta_cor": 10,
+        "mobile": 9.2,
+        "colisoes": 5
+      },
+      "contraste": 19.31,
+      "contraste_cta": 19.31,
+      "ocupacao": 0.5259,
+      "amostragem": 0.3556,
+      "margem": 48,
+      "tamanhos": {
+        "titulo": 94,
+        "sub": 44,
+        "marca": 36,
+        "cta": 42
+      },
+      "linhas": {
+        "titulo": [
+          [
+            700,
+            673,
+            332,
+            66
+          ],
+          [
+            828,
+            769,
+            204,
+            66
+          ]
+        ],
+        "sub": [
+          [
+            616,
+            1096,
+            416,
+            32
+          ],
+          [
+            787,
+            1145,
+            245,
+            34
+          ]
+        ],
+        "marca": [
+          [
+            636,
+            94,
+            371,
+            32
+          ]
+        ],
+        "cta": [
+          [
+            672,
+            264,
+            299,
+            39
+          ]
+        ]
+      },
+      "foto": [
+        0,
+        0,
+        568,
+        1350
+      ],
+      "protegido": [
+        50,
+        556,
+        468,
+        468
+      ],
+      "marca": [
+        612,
+        62,
+        420,
+        96
+      ],
+      "botao": [
+        612,
+        230,
+        420,
+        108
+      ],
+      "cor": "#a13721",
+      "cta": "Conferir planta"
+    },
+    {
+      "tema": "Planta",
+      "direcao": "C",
+      "config": {
+        "familia": "Rodapé",
+        "foto": "sintetica-2",
+        "titulo": "Cabe na sala?",
+        "sub": "Leve as medidas dos seus móveis",
+        "cta": "Conferir planta",
+        "estilo": "Pílula",
+        "cor": "#94d7a9",
+        "zoom": 100,
+        "area": [
+          36,
+          44,
+          33,
+          33
+        ]
+      },
+      "familia": "Rodapé",
+      "nota": 94.7,
+      "notas": {
+        "foto": 16.5,
+        "tipo": 15,
+        "respiro": 9.0,
+        "contraste": 15,
+        "marca": 15,
+        "cta_cor": 10,
+        "mobile": 9.2,
+        "colisoes": 5
+      },
+      "contraste": 14.57,
+      "contraste_cta": 12.55,
+      "ocupacao": 0.5704,
+      "amostragem": 0.4444,
+      "margem": 54,
+      "tamanhos": {
+        "titulo": 112,
+        "sub": 44,
+        "marca": 36,
+        "cta": 42
+      },
+      "linhas": {
+        "titulo": [
+          [
+            54,
+            105,
+            666,
+            79
+          ]
+        ],
+        "sub": [
+          [
+            54,
+            295,
+            673,
+            34
+          ]
+        ],
+        "marca": [
+          [
+            610,
+            1230,
+            371,
+            32
+          ]
+        ],
+        "cta": [
+          [
+            138,
+            1226,
+            299,
+            39
+          ]
+        ]
+      },
+      "foto": [
+        0,
+        391,
+        1080,
+        770
+      ],
+      "protegido": [
+        389,
+        598,
+        356,
+        356
+      ],
+      "marca": [
+        564,
+        1194,
+        462,
+        104
+      ],
+      "botao": [
+        54,
+        1194,
+        466,
+        104
+      ],
+      "cor": "#94d7a9",
+      "cta": "Conferir planta"
+    },
+    {
+      "tema": "Orçamento",
+      "direcao": "A",
+      "config": {
+        "familia": "Alvorada",
+        "foto": "sintetica-3",
+        "titulo": "Além da parcela",
+        "sub": "Inclua o condomínio na conta",
+        "cta": "Rever a conta",
+        "estilo": "Bloco",
+        "cor": "#175b62",
+        "zoom": 100,
+        "area": [
+          39,
+          4,
+          29,
+          41
+        ]
+      },
+      "familia": "Alvorada",
+      "nota": 96.3,
+      "notas": {
+        "foto": 17.1,
+        "tipo": 15,
+        "respiro": 10,
+        "contraste": 15,
+        "marca": 15,
+        "cta_cor": 10,
+        "mobile": 9.2,
+        "colisoes": 5
+      },
+      "contraste": 19.72,
+      "contraste_cta": 7.75,
+      "ocupacao": 0.5956,
+      "amostragem": 0.4444,
+      "margem": 100,
+      "tamanhos": {
+        "titulo": 108,
+        "sub": 44,
+        "marca": 36,
+        "cta": 42
+      },
+      "linhas": {
+        "titulo": [
+          [
+            163,
+            106,
+            754,
+            98
+          ]
+        ],
+        "sub": [
+          [
+            252,
+            303,
+            575,
+            34
+          ]
+        ],
+        "marca": [
+          [
+            100,
+            426,
+            371,
+            32
+          ]
+        ],
+        "cta": [
+          [
+            650,
+            427,
+            276,
+            29
+          ]
+        ]
+      },
+      "foto": [
+        0,
+        546,
+        1080,
+        804
+      ],
+      "protegido": [
+        421,
+        589,
+        313,
+        443
+      ],
+      "marca": [
+        60,
+        394,
+        450,
+        96
+      ],
+      "botao": [
+        556,
+        394,
+        464,
+        96
+      ],
+      "cor": "#175b62",
+      "cta": "Rever a conta"
+    },
+    {
+      "tema": "Orçamento",
+      "direcao": "B",
+      "config": {
+        "familia": "Janela",
+        "foto": "sintetica-3",
+        "titulo": "Além da parcela",
+        "sub": "Inclua o condomínio na conta",
+        "cta": "Rever a conta",
+        "estilo": "Linha",
+        "cor": "#673955",
+        "zoom": 100,
+        "area": [
+          39,
+          4,
+          29,
+          41
+        ]
+      },
+      "familia": "Janela",
+      "nota": 93.4,
+      "notas": {
+        "foto": 14.2,
+        "tipo": 15,
+        "respiro": 10,
+        "contraste": 15,
+        "marca": 15,
+        "cta_cor": 10,
+        "mobile": 9.2,
+        "colisoes": 5
+      },
+      "contraste": 17.99,
+      "contraste_cta": 17.99,
+      "ocupacao": 0.4693,
+      "amostragem": 0.4938,
+      "margem": 60,
+      "tamanhos": {
+        "titulo": 96,
+        "sub": 44,
+        "marca": 36,
+        "cta": 42
+      },
+      "linhas": {
+        "titulo": [
+          [
+            205,
+            938,
+            670,
+            87
+          ]
+        ],
+        "sub": [
+          [
+            252,
+            1118,
+            575,
+            34
+          ]
+        ],
+        "marca": [
+          [
+            354,
+            60,
+            371,
+            32
+          ]
+        ],
+        "cta": [
+          [
+            402,
+            1234,
+            276,
+            29
+          ]
+        ]
+      },
+      "foto": [
+        54,
+        154,
+        972,
+        704
+      ],
+      "protegido": [
+        433,
+        193,
+        282,
+        399
+      ],
+      "marca": [
+        318,
+        34,
+        444,
+        84
+      ],
+      "botao": [
+        294,
+        1200,
+        492,
+        98
+      ],
+      "cor": "#673955",
+      "cta": "Rever a conta"
+    },
+    {
+      "tema": "Orçamento",
+      "direcao": "C",
+      "config": {
+        "familia": "Horizonte",
+        "foto": "sintetica-3",
+        "titulo": "Além da parcela",
+        "sub": "Inclua o condomínio na conta",
+        "cta": "Rever a conta",
+        "estilo": "Contorno",
+        "cor": "#f6cd9d",
+        "zoom": 105,
+        "area": [
+          39,
+          4,
+          29,
+          41
+        ]
+      },
+      "familia": "Horizonte",
+      "nota": 95.6,
+      "notas": {
+        "foto": 16.4,
+        "tipo": 15,
+        "respiro": 10,
+        "contraste": 15,
+        "marca": 15,
+        "cta_cor": 10,
+        "mobile": 9.2,
+        "colisoes": 5
+      },
+      "contraste": 14.77,
+      "contraste_cta": 14.77,
+      "ocupacao": 0.5674,
+      "amostragem": 0.4444,
+      "margem": 66,
+      "tamanhos": {
+        "titulo": 103,
+        "sub": 44,
+        "marca": 36,
+        "cta": 42
+      },
+      "linhas": {
+        "titulo": [
+          [
+            66,
+            868,
+            791,
+            97
+          ]
+        ],
+        "sub": [
+          [
+            66,
+            1062,
+            575,
+            34
+          ]
+        ],
+        "marca": [
+          [
+            612,
+            1206,
+            371,
+            32
+          ]
+        ],
+        "cta": [
+          [
+            165,
+            1207,
+            276,
+            29
+          ]
+        ]
+      },
+      "foto": [
+        0,
+        0,
+        1080,
+        766
+      ],
+      "protegido": [
+        388,
+        45,
+        329,
+        465
+      ],
+      "marca": [
+        576,
+        1170,
+        444,
+        104
+      ],
+      "botao": [
+        66,
+        1170,
+        474,
+        104
+      ],
+      "cor": "#f6cd9d",
+      "cta": "Rever a conta"
+    }
+  ]
+}
