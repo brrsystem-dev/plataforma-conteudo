@@ -32,15 +32,18 @@ from urllib.parse import parse_qs, urlencode, urlparse
 BASE = Path(__file__).parent
 STATIC = BASE / "static"
 DATA_FILE = BASE / "data" / "agencia360.json"
-PORT = int(os.getenv("PORT", "8050"))
-PUBLIC_HOST = os.getenv("PUBLIC_HOST", "")
-PRODUCAO = bool(PUBLIC_HOST) or os.getenv("AMBIENTE", "") == "producao"
-SEGREDO = os.getenv("PLATAFORMA_SEGREDO", "")
-DATABASE_URL = os.getenv("DATABASE_URL", "")
-GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
-GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
-GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "")
-EMAILS_AUTORIZADOS = os.getenv("EMAILS_AUTORIZADOS", "")
+def env_limpa(nome, padrao=""):
+    return os.getenv(nome, padrao).strip()
+
+PORT = int(env_limpa("PORT", "8050"))
+PUBLIC_HOST = env_limpa("PUBLIC_HOST")
+PRODUCAO = bool(PUBLIC_HOST) or env_limpa("AMBIENTE") == "producao"
+SEGREDO = env_limpa("PLATAFORMA_SEGREDO")
+DATABASE_URL = env_limpa("DATABASE_URL")
+GOOGLE_CLIENT_ID = env_limpa("GOOGLE_CLIENT_ID")
+GOOGLE_CLIENT_SECRET = env_limpa("GOOGLE_CLIENT_SECRET")
+GOOGLE_REDIRECT_URI = env_limpa("GOOGLE_REDIRECT_URI")
+EMAILS_AUTORIZADOS = env_limpa("EMAILS_AUTORIZADOS")
 SESSAO_SEGUNDOS = 12 * 3600
 OAUTH_SEGUNDOS = 600
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
