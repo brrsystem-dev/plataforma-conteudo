@@ -98,12 +98,12 @@ def testar(pw, pasta, porta):
     assert not posts and not erros, (posts, erros)
     page.click("[data-aba=oficina]")
     page.click("#plano details summary")
-    page.fill("[name=pilares]", "Mobilidade\nOrçamento")
+    page.fill("#plano [name=pilares]", "Mobilidade\nOrçamento")
     page.click("#salvar-regras")
     page.wait_for_selector("#regras-status:not(:empty)")
     page.reload()
     page.click("[data-aba=oficina]")
-    assert page.input_value("[name=pilares]") == "Mobilidade\nOrçamento"
+    assert page.input_value("#plano [name=pilares]") == "Mobilidade\nOrçamento"
     browser.close()
 
 
