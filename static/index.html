@@ -1,47 +1,45 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Plataforma de Conteúdo · André Fernandes</title>
-<link rel="stylesheet" href="/style.css"></head><body>
-<header><h1>Plataforma de Conteúdo</h1>
-<p>André Fernandes | Corretor de Imóveis | CRECI 265764-F · primeiro usuário, uso diário</p></header>
-<section id="login"><h2>Entrar</h2>
-<input id="senha" type="password" placeholder="Senha local" autocomplete="current-password">
-<button onclick="login()">Entrar</button><p id="login-erro" class="erro"></p></section>
-<main id="app" hidden>
-<nav>
-<button onclick="aba('dia')">Meu dia</button><button onclick="aba('calendario')">Calendário</button>
-<button onclick="aba('pecas')">Peças</button><button onclick="aba('familia')">Família</button>
-<button onclick="aba('atendimento')">Atendimento</button><button onclick="aba('historico')">Histórico</button>
-<button onclick="aba('marca')">Marca</button><button onclick="aba('agentes')">Agentes</button>
-</nav>
-<div class="acoes">
-<button class="primario" onclick="gerar(7)">Gerar semana em um toque</button>
-<button onclick="gerar(1)">Gerar uma peça</button>
-<label>Semana <input id="offset" type="number" value="0" min="0" max="52"></label>
-<span id="msg"></span></div>
-<section id="aba-dia" class="aba"></section>
-<section id="aba-calendario" class="aba" hidden></section>
-<section id="aba-pecas" class="aba" hidden></section>
-<section id="aba-familia" class="aba" hidden>
-<h2>Família fictícia oficial</h2>
-<p>Carlos (pai), Sandra (mãe), Duda (filha) e Bob (cachorro, coleira azul).
-Identidade única aprovada. Toda peça pública identifica: <strong>personagens fictícios</strong>.
-Carlos sem óculos; idade aparente da Duda travada. Referências em
-<code>workspace/familia-carlos-sandra-duda/</code> e arte em <code>evidencias/familia.png</code>.</p>
-</section>
-<section id="aba-atendimento" class="aba" hidden></section>
-<section id="aba-historico" class="aba" hidden></section>
-<section id="aba-marca" class="aba" hidden>
-<h2>Kit de marca persistente</h2>
-<p id="marca-estado"></p>
-<label>Logo oficial <input type="file" id="logo" accept="image/*"></label>
-<label>Foto oficial <input type="file" id="foto" accept="image/*"></label>
-<label>WhatsApp com DDI <input id="telefone" placeholder="5511999999999"></label>
-<label>Bairro/região <input id="bairro"></label>
-<label>Público <input id="publico"></label>
-<button class="primario" onclick="salvarMarca()">Salvar marca</button>
-<p>Sem logo e foto oficiais, a exportação final fica travada. Nenhuma logo é inventada.</p>
-</section>
-<section id="aba-agentes" class="aba" hidden></section>
-</main>
-<script src="/app.js"></script></body></html>
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plataforma de Conteúdo — André Fernandes</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="login" class="login hidden">
+  <form id="login-form">
+    <h1>Plataforma de Conteúdo</h1>
+    <p>Ferramenta pessoal. Nada publica sem aprovação.</p>
+    <label>Senha <input type="password" id="senha" autocomplete="current-password" required></label>
+    <button>Entrar</button>
+    <p id="login-erro" class="erro"></p>
+  </form>
+</div>
+
+<div id="app" class="hidden">
+  <header>
+    <strong>André Fernandes — Inteligência Imobiliária</strong>
+    <span id="persistencia" class="selo"></span>
+  </header>
+  <nav id="nav">
+    <button data-aba="hoje" class="ativa">Hoje</button>
+    <button data-aba="criar">Criar</button>
+    <button data-aba="conversas">Conversas</button>
+    <button data-aba="biblioteca">Biblioteca</button>
+    <button data-aba="imagens">Imagens</button>
+    <button data-aba="agencia">Agência 360</button>
+  </nav>
+  <section id="conflitos" class="conflitos"></section>
+  <main>
+    <section data-painel="hoje"></section>
+    <section data-painel="criar" class="hidden"></section>
+    <section data-painel="conversas" class="hidden"></section>
+    <section data-painel="biblioteca" class="hidden"></section>
+    <section data-painel="imagens" class="hidden"></section>
+    <section data-painel="agencia" class="hidden"></section>
+  </main>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>

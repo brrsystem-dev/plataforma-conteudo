@@ -1,1 +1,3 @@
-Pillow>=10.0
+# App usa só a biblioteca padrão do Python.
+# psycopg (gratuito) só é importado quando DATABASE_URL existe (Postgres).
+psycopg[binary]>=3.1

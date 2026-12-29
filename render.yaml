@@ -5,12 +5,19 @@ services:
     plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: python app.py
+    healthCheckPath: /healthz
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.0
       - key: PUBLIC_HOST
         value: plataforma.andrefernandescorretor.com.br
+      - key: AMBIENTE
+        value: producao
       - key: PLATAFORMA_SENHA
         sync: false
       - key: PLATAFORMA_SEGREDO
         generateValue: true
+      # DATABASE_URL: colar a Internal Database URL do Postgres no Render.
+      # Sem ela, cai para SQLite local, que pode zerar a cada deploy no plano free.
+      - key: DATABASE_URL
+        sync: false
