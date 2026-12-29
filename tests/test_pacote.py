@@ -119,10 +119,10 @@ class TestPacote(unittest.TestCase):
         for termo in ("Exportar só peça aprovada pelo Andre", "planejada · rascunho",
                       "Nenhuma conversa registrada", "94 referências",
                       "Original privado ainda não sincronizado",
-                      "opção(ões) encontradas de 720", "Página ${pagina+1} de ${paginas}",
+                      "opção(ões) encontradas de 720", "Página ${pagina + 1} de ${paginas}",
                       "Detalhe da peça", "Legenda ainda não preenchida"):
             self.assertIn(termo, js)
-        self.assertIn('aprovada(p)?"":`<button data-status=', js)
+        self.assertIn('aprovada(p) ? "" : `<button data-status=', js)
 
 
     def test_producao_sem_postgres_falha_fechada(self):
@@ -172,6 +172,13 @@ class TestPacote(unittest.TestCase):
                     cur.row = (valor,) if valor is not None else None
                 elif q.startswith("select max(versao)"):
                     cur.row = (max(compartilhado["migrations"]),)
+                elif q.startswith("insert into ativos"):
+                    compartilhado.setdefault("ativos", {})[params[0]] = (params[1], params[2])
+                elif q.startswith("select metadados, miniatura from ativos where"):
+                    row = compartilhado.get("ativos", {}).get(params[0])
+                    cur.row = row
+                elif q.startswith("select metadados, miniatura from ativos"):
+                    cur.row = None
                 elif q.startswith("insert into audit_logs"):
                     compartilhado["audit"].append(params)
                 return cur
@@ -194,7 +201,7 @@ class TestPacote(unittest.TestCase):
             self.assertIn(f'data-aba="{aba}"', html); self.assertIn(f'data-painel="{aba}"', html)
         for termo in ("O que precisa avançar para vender hoje?", "Infraestrutura pendente", "Miniatura autenticada", "Estoque criativo pesquisável", "Seleção estratégica", "Sem número inventado", "Peça de teste de persistência"):
             self.assertIn(termo, js)
-        for termo in ("#17212B", "#F7F7F4", "#F4B52C", "232px", "@media(max-width:900px)", "position:fixed"):
+        for termo in ("#202722", "#F4F4F1", "#E2E7D9", "#E7B746", "232px", "@media(max-width:900px)", "position:fixed", "@media(max-width:430px)", "overflow-x:hidden", "minmax(min(280px,100%),1fr)", ":focus-visible"):
             self.assertIn(termo, css)
 
     def test_estado_oauth(self):

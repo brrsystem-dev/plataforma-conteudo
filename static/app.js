@@ -1,46 +1,559 @@
 "use strict";
-let D=null, abaAtual="hoje";
-const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
-const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const titulos={hoje:"Hoje",criar:"Criar",calendario:"Calendário",biblioteca:"Biblioteca",imagens:"Imagens",conversas:"Conversas",agencia:"Agência 360",resultados:"Resultados",marca:"Marca",compliance:"Compliance"};
-function mostrarErro(msg){const e=$("#erro-global");e.textContent=msg;e.classList.toggle("hidden",!msg)}
-async function api(path,body){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json","X-CSRF":D?.csrf||""},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Falha na solicitação.");return j}
-async function carregar(){try{const r=await fetch("/api/state");$("#carregando").classList.add("hidden");if(r.status===401){$("#login").classList.remove("hidden");return}if(!r.ok)throw new Error("Não foi possível carregar a plataforma.");D=await r.json();$("#login").classList.add("hidden");$("#app").classList.remove("hidden");$("#usuario").textContent=D.usuario||"";const selo=$("#persistencia");selo.textContent=D.infraestrutura_pendente?"Infraestrutura pendente":(D.persistencia==="postgres"?"Postgres conectado":"SQLite de desenvolvimento");selo.classList.toggle("alerta",!!D.infraestrutura_pendente);const aviso=$("#infra-aviso");aviso.textContent=D.aviso_infraestrutura||"";aviso.classList.toggle("hidden",!D.aviso_infraestrutura);renderTudo()}catch(e){$("#carregando").classList.add("hidden");$("#login").classList.remove("hidden");$("#login-erro").textContent=e.message}}
-const errosLogin={"nao-autorizado":"Este Gmail não está autorizado.",login:"Não foi possível concluir o login Google. Tente novamente.",tentativas:"Muitas tentativas. Aguarde 10 minutos."};
-const erroLogin=new URLSearchParams(location.search).get("erro");if(erroLogin)$("#login-erro").textContent=errosLogin[erroLogin]||errosLogin.login;
-$("#logout").addEventListener("click",async()=>{await api("/api/logout",{}).catch(()=>{});location.href="/"});
-$("#recolher").addEventListener("click",()=>{const app=$("#app"),recolhido=app.classList.toggle("recolhido");$("#recolher").textContent=recolhido?"›":"‹";$("#recolher").setAttribute("aria-expanded",String(!recolhido));$("#recolher").setAttribute("aria-label",recolhido?"Expandir menu":"Recolher menu")});
-function abrirAba(aba){abaAtual=aba;$$("#nav button").forEach(x=>x.classList.toggle("ativa",x.dataset.aba===aba));$$("[data-painel]").forEach(p=>p.classList.toggle("hidden",p.dataset.painel!==aba));$("#titulo-area").textContent=titulos[aba]||aba;window.scrollTo({top:0,behavior:"smooth"})}
-$("#nav").addEventListener("click",e=>{const b=e.target.closest("button[data-aba]");if(b)abrirAba(b.dataset.aba)});
-const rotuloStatus=p=>p.teste?"teste · rascunho":(p.status||"rascunho");
-const aprovada=p=>p.status==="aprovada"&&p.aprovado_por&&p.aprovacao_hash;
-function indiceAtivo(nome){return D.base.galeria.findIndex(x=>x.arquivo===nome)}
-function previewPeca(p,grande=false){const idx=indiceAtivo(p.ativo);const img=idx>=0?`<img src="/api/imagens/${idx}/miniatura.svg" alt="Miniatura autenticada honesta do ativo ${esc(p.ativo)}; original privado ainda não sincronizado">`:"";return `<div class="preview ${grande?"grande":""}">${img}<small>${esc(p.formato||"Não informado")}</small><strong>${esc(p.titulo)}</strong>${p.cta?`<span class="cta">${esc(p.cta)}</span>`:""}</div>`}
-function cardPeca(p){return `<article class="card">${previewPeca(p)}<h3>${esc(p.titulo)}</h3><div class="meta"><span class="status">${esc(rotuloStatus(p))}</span> · ${esc(p.data||"sem data")} · ${esc(p.formato||"Não informado")} · palavra ${esc(p.cta||"não informada")} · origem ${esc(p.origem||"manual")}</div>${p.ativo?`<div class="meta">Ativo: ${esc(p.ativo)}</div>`:""}<p class="regra">Exportar só peça aprovada pelo Andre.</p><div class="acoes"><button data-detalhe="${esc(p.id)}">Detalhe</button>${aprovada(p)?"":`<button data-status="${esc(p.id)}" ${D.infraestrutura_pendente?"disabled":""}>Aprovar</button>`}<button data-exportar="${esc(p.id)}" ${aprovada(p)&&!D.infraestrutura_pendente?"":"disabled"}>Exportar</button></div></article>`}
-function detalhePeca(p){return `<section class="card"><p class="eyebrow">Detalhe da peça · versão ${esc(p.versao||1)}</p>${previewPeca(p,true)}<h3>${esc(p.titulo)}</h3><p><span class="status">${esc(rotuloStatus(p))}</span> · ${esc(p.data||"sem data")} · ${esc(p.formato||"Não informado")} · palavra ${esc(p.cta||"não informada")}</p><h4>Legenda</h4><p>${esc(p.legenda||"Legenda ainda não preenchida.")}</p><h4>Direção de arte</h4><p>${esc(p.direcao||"Direção ainda não preenchida. Peça limpa, cor livre, um fato por slide ou corte.")}</p><p class="meta">Ativo: ${esc(p.ativo||"não selecionado")} · Origem: ${esc(p.origem||"manual")}${p.aprovado_por?` · Aprovada por ${esc(p.aprovado_por)}`:""}</p><p class="regra">Exportar só peça aprovada pelo Andre. Nada publica automaticamente.</p><div class="acoes">${aprovada(p)?"":`<button data-status="${esc(p.id)}" ${D.infraestrutura_pendente?"disabled":""}>Aprovar</button>`}<button data-exportar="${esc(p.id)}" ${aprovada(p)&&!D.infraestrutura_pendente?"":"disabled"}>Exportar</button></div></section>`}
-function vazio(titulo,texto){return `<div class="vazio"><h3>${esc(titulo)}</h3><p>${esc(texto)}</p></div>`}
-function somaMetricas(campo){const vals=Object.values(D.estado.metricas||{});return vals.length?vals.reduce((a,m)=>a+Number(m[campo]||0),0):"—"}
-function renderHoje(){const cal=D.base.calendario_janeiro,pecas=D.estado.pecas,reais=pecas.filter(p=>!p.teste),aprovadas=reais.filter(aprovada);const prioridades=[];if(D.infraestrutura_pendente)prioridades.push("Validar Postgres e provar persistência após redeploy antes de guardar trabalho real.");prioridades.push("Revisar a semana de abertura e preparar o material de cada palavra-chave.");prioridades.push(D.estado.imovel_semana?"Conferir fonte e data da tabela do imóvel da semana.":"Imóvel da semana vazio: preencher só com autorização e tabela vigente, ou manter peças educativas.");prioridades.push("Escolher um tour real autorizado ou uma peça educativa sem oferta inventada.");
-$("[data-painel=hoje]").innerHTML=`<div class="hero"><section class="hero-main"><p class="eyebrow">Seu dia, André</p><h1>O que precisa avançar para vender hoje?</h1><p>Estúdio criativo, calendário, conversas e prova comercial em uma mesa só. Sem métrica inventada, sem publicação sem sua aprovação.</p><div class="acoes"><button class="primario" data-ir="criar">Criar peça</button><button data-ir="calendario">Ver calendário</button><button data-criar-teste ${D.infraestrutura_pendente?"disabled":""}>Criar peça de teste marcada</button></div></section><aside class="hero-side"><p class="eyebrow">Próximas prioridades</p><ol>${prioridades.map(p=>`<li>${esc(p)}</li>`).join("")}</ol><p class="meta">${reais.length} peça(s) reais · ${aprovadas.length} aprovada(s) · ${pecas.filter(p=>p.teste).length} teste fora do placar</p></aside></div>
-<div class="kpi-grade"><div class="kpi"><strong>${D.estado.conversas.length||"—"}</strong><span>Conversas registradas</span></div><div class="kpi"><strong>${somaMetricas("qualificados")}</strong><span>Conversas qualificadas</span></div><div class="kpi"><strong>${somaMetricas("visitas")}</strong><span>Visitas</span></div><div class="kpi"><strong>${somaMetricas("vendas")}</strong><span>Vendas</span></div></div>
-<div class="secao-cabeca"><div><h2>Semana de abertura</h2><p>4 a 10/01/2027 · seleção estratégica, ainda em rascunho até sua aprovação.</p></div><button data-ir="calendario">Calendário completo</button></div>
-<div class="grade">${cal.map(c=>{const p=pecas.find(x=>x.titulo===c.titulo&&x.data===c.data);return `<article class="card"><div class="preview"><small>${esc(c.formato)}</small><strong>${esc(c.titulo)}</strong><span class="cta">${esc(c.cta)}</span></div><div class="meta"><span class="status">${esc(p?rotuloStatus(p):"planejada · rascunho")}</span> · ${esc(c.data)} · palavra ${esc(c.cta)}</div><div class="acoes"><button data-usar='${esc(JSON.stringify(c))}' ${D.infraestrutura_pendente?"disabled":""}>Usar na peça</button></div></article>`}).join("")}</div>`}
-function renderCriar(){$("[data-painel=criar]").innerHTML=`<p class="eyebrow">Estúdio criativo</p><h2>Da ideia à peça aprovada</h2><p>Miniesteira 0 a 7: atração, apresentação, conexão, compromisso, produto ou prova, conta e CTA único, indicação e pós-post. Peça limpa, cor livre, um fato por slide ou corte.</p><div class="etapas"><div class="etapa ativa">1 Briefing</div><div class="etapa">2 Roteiro</div><div class="etapa">3 Visual</div><div class="etapa">4 Revisão</div></div>
-<form id="form-peca" class="card"><div class="form-grade"><label class="inteiro">Título<input name="titulo" required maxlength="200" placeholder="Entra. Eu te mostro a conta."></label><label>Formato<select name="formato"><option>Reel</option><option>Carrossel</option><option>Story</option><option>Estático</option></select></label><label>Palavra-chave CTA<input name="cta" maxlength="30" placeholder="CONTA"></label><label>Data<input name="data" type="date"></label><label>Ativo da galeria<input name="ativo" maxlength="200" placeholder="Nome exato do arquivo"></label><label class="inteiro">Direção de arte<textarea name="direcao" rows="3" maxlength="2000" placeholder="Fonte condensada, cor por tema, ativo, hierarquia e prova visual"></textarea></label><label class="inteiro">Legenda<textarea name="legenda" rows="5" maxlength="2000" placeholder="Legenda completa, fonte/premissas quando houver número e CTA único"></textarea></label><label><input type="checkbox" name="teste" style="width:auto"> Peça de teste marcada, fora do placar</label></div><div class="acoes"><button class="primario" ${D.infraestrutura_pendente?"disabled":""}>Salvar rascunho</button><span id="criar-msg" class="meta">${D.infraestrutura_pendente?"Escrita bloqueada até o Postgres estar conectado.":""}</span></div></form>
-<div class="secao-cabeca"><div><h2>Minhas peças</h2><p>Status, arte, legenda, direção e ações conforme aprovação.</p></div></div><div id="detalhe-criar"></div><div class="grade">${D.estado.pecas.map(cardPeca).join("")||vazio("Nenhuma peça ainda","Crie um rascunho ou use um item do calendário e da Bíblia.")}</div>`;
-$("#form-peca").addEventListener("submit",async e=>{e.preventDefault();try{const f=Object.fromEntries(new FormData(e.target));f.teste=!!f.teste;const j=await api("/api/pecas",f);D.estado=j.estado;renderTudo();abrirAba("criar")}catch(err){mostrarErro(err.message)}})}
-function renderCalendario(){const e=D.base.esteira;$("[data-painel=calendario]").innerHTML=`<p class="eyebrow">Seleção estratégica</p><h2>Calendário de 90 dias</h2><p>Janeiro atração, fevereiro confiança, março conversão. Calendário não é estoque: cada item precisa virar peça, passar por compliance e receber sua aprovação.</p><div class="filtros"><select id="f-fase" aria-label="Filtrar fase"><option value="">Todas as fases</option><option>Atração</option><option>Confiança</option><option>Conversão</option></select><select id="f-formato" aria-label="Filtrar formato"><option value="">Todos os formatos</option><option>Reels</option><option>Carrosséis</option><option>Estáticos</option></select><input id="f-q" placeholder="Buscar gancho, objetivo ou CTA" aria-label="Buscar no calendário"></div><p id="cal-total" class="meta"></p><div class="grade" id="esteira"></div>`;
-const desenha=()=>{const fase=$("#f-fase").value,fmt=$("#f-formato").value,q=$("#f-q").value.toLowerCase();const itens=e.filter(x=>(!fase||x.Fase===fase)&&(!fmt||x.Formato===fmt)&&JSON.stringify(x).toLowerCase().includes(q));$("#cal-total").textContent=`${itens.length} item(ns) selecionado(s) de 90.`;$("#esteira").innerHTML=itens.map(x=>`<article class="card"><div class="meta">${esc(x.Data)} · ${esc(x.Formato)} · ${esc(x.Fase)}</div><h3>${esc(x.Gancho||x.Conteúdo||x.ID)}</h3><p>${esc((x.Conteúdo||"").slice(0,240))}</p><div class="meta">Objetivo: ${esc(x.Objetivo||"não informado")} · Status: ${esc(x.Status||"pauta")}</div><span class="cta">${esc(x.CTA||"CTA a definir")}</span><div class="acoes"><button data-usar='${esc(JSON.stringify({titulo:x.Gancho||"",formato:x.Formato||"",cta:"",data:"",origem:"esteira-90"}))}' ${D.infraestrutura_pendente?"disabled":""}>Usar na peça</button></div></article>`).join("")||vazio("Nada neste filtro","Limpe a busca ou escolha outra fase/formato.")};["f-fase","f-formato"].forEach(id=>$("#"+id).addEventListener("change",desenha));$("#f-q").addEventListener("input",desenha);desenha()}
-function renderBiblioteca(){const b=D.base.biblia;$("[data-painel=biblioteca]").innerHTML=`<p class="eyebrow">Estoque criativo pesquisável</p><h2>Biblioteca</h2><p>Suas peças e a Bíblia 2027 com 720 opções presenciais e faceless. Estoque não é calendário aprovado.</p><div id="detalhe-peca"></div><div class="grade">${D.estado.pecas.map(cardPeca).join("")||vazio("Nenhuma peça salva","Use uma opção abaixo para criar o primeiro rascunho.")}</div><div class="secao-cabeca"><div><h2>Bíblia 2027</h2><p>Filtre por modo, formato, tema, objetivo ou gancho.</p></div></div><div class="filtros"><select id="b-fonte" aria-label="Filtrar modo"><option value="">Presencial e faceless</option><option>presencial</option><option>faceless</option></select><select id="b-formato" aria-label="Filtrar formato da Bíblia"><option value="">Todos os formatos</option><option>Carrosseis</option><option>Estaticos</option><option>Reels</option><option>Stories</option></select><input id="b-q" placeholder="Buscar tema, gancho ou objetivo" aria-label="Buscar na Bíblia"></div><p id="biblia-total" class="meta"></p><div class="grade" id="biblia"></div><div class="acoes"><button id="b-anterior">Anterior</button><span id="b-pagina"></span><button id="b-proxima">Próxima</button></div>`;
-let pagina=0;const porPagina=60;const desenha=()=>{const fonte=$("#b-fonte").value,fmt=$("#b-formato").value,q=$("#b-q").value.toLowerCase();const itens=b.filter(x=>(!fonte||x._fonte===fonte)&&(!fmt||x._formato===fmt)&&JSON.stringify(x).toLowerCase().includes(q));const paginas=Math.max(1,Math.ceil(itens.length/porPagina));pagina=Math.min(pagina,paginas-1);$("#biblia-total").textContent=`${itens.length} opção(ões) encontradas de 720. Mostrando ${porPagina} por página.`;$("#b-pagina").textContent=`Página ${pagina+1} de ${paginas}`;$("#b-anterior").disabled=pagina===0;$("#b-proxima").disabled=pagina>=paginas-1;$("#biblia").innerHTML=itens.slice(pagina*porPagina,(pagina+1)*porPagina).map(x=>`<article class="card"><div class="meta">${esc(x._fonte)} · ${esc(x._formato)} · ${esc(x.Objetivo||"")}</div><h3>${esc(x["Gancho / capa"]||x.Tema||x.ID)}</h3><p>${esc((x["Legenda pronta"]||"").slice(0,240))}</p><div class="meta">Tema: ${esc(x.Tema||"não informado")}</div><div class="acoes"><button data-usar='${esc(JSON.stringify({titulo:x["Gancho / capa"]||x.Tema||"",formato:x._formato,cta:"",origem:"biblia-"+x._fonte}))}' ${D.infraestrutura_pendente?"disabled":""}>Usar na peça</button></div></article>`).join("")||vazio("Nada neste filtro","Limpe a busca ou troque modo/formato.")};["b-fonte","b-formato"].forEach(id=>$("#"+id).addEventListener("change",()=>{pagina=0;desenha()}));$("#b-q").addEventListener("input",()=>{pagina=0;desenha()});$("#b-anterior").addEventListener("click",()=>{pagina=Math.max(0,pagina-1);desenha()});$("#b-proxima").addEventListener("click",()=>{pagina+=1;desenha()});desenha()}
-function renderImagens(){const g=D.base.galeria,cats=[...new Set(g.map(x=>x.categoria))];$("[data-painel=imagens]").innerHTML=`<p class="eyebrow">Ativos autorizados</p><h2>Imagens (${g.length} referências)</h2><p>94 referências: 45 família exata, 29 posições do Andre incluindo 1 capa, 12 Andre 3D e 8 rosto real. A contagem 95 interna somava 28 posições e 2 capas; a segunda capa não entrou no pacote. Miniaturas abaixo são geradas e servidas só com login, sem expor originais no repositório público. Original privado ainda não sincronizado.</p><div class="filtros"><select id="f-cat" aria-label="Filtrar categoria"><option value="">Todas as categorias</option>${cats.map(c=>`<option>${esc(c)}</option>`).join("")}</select><input id="f-busca" placeholder="Buscar arquivo" aria-label="Buscar imagem"></div><div class="grade" id="galeria"></div>`;
-const desenha=()=>{const cat=$("#f-cat").value,q=$("#f-busca").value.toLowerCase();const itens=g.map((x,i)=>({...x,_idx:i})).filter(x=>(!cat||x.categoria===cat)&&x.arquivo.toLowerCase().includes(q));$("#galeria").innerHTML=itens.map(x=>`<article class="card"><img class="miniatura" loading="lazy" src="/api/imagens/${x._idx}/miniatura.svg" alt="Miniatura autenticada honesta de ${esc(x.arquivo)}; original privado ainda não sincronizado"><h3>${esc(x.arquivo)}</h3><div class="meta">${esc(x.categoria)}<br>${esc(x.referencia)}</div><p class="placeholder-nota">Miniatura autenticada. Família exata sem selo e nunca caso real; avatar identificado quando público.</p><div class="acoes"><button data-ativo="${esc(x.arquivo)}">Usar na peça</button></div></article>`).join("")||vazio("Nenhuma imagem neste filtro","Limpe a busca ou escolha outra categoria.")};$("#f-cat").addEventListener("change",desenha);$("#f-busca").addEventListener("input",desenha);desenha()}
-function renderConversas(){$("[data-painel=conversas]").innerHTML=`<p class="eyebrow">Atendimento e vendas</p><h2>Conversas</h2><p>Origem, qualificação, conta, visita, proposta, fechamento, pós-venda e indicação. Dados mínimos, sem documento sensível.</p><form id="form-conversa" class="card"><div class="form-grade"><label>Nome<input name="nome" maxlength="120"></label><label>Palavra-chave<input name="palavra_chave" maxlength="30"></label><label>Etapa<select name="etapa"><option>recepcao</option><option>qualificacao</option><option>simulacao</option><option>selecao</option><option>visita</option><option>negociacao</option><option>venda</option><option>pos-venda</option></select></label><label>Próximo retorno<input name="proximo_retorno" type="date"></label></div><button class="primario" ${D.infraestrutura_pendente?"disabled":""}>Registrar conversa</button></form>${D.estado.conversas.length?`<table><thead><tr><th>Nome</th><th>Palavra</th><th>Etapa</th><th>Retorno</th></tr></thead><tbody>${D.estado.conversas.map(c=>`<tr><td>${esc(c.nome)}</td><td>${esc(c.palavra_chave)}</td><td>${esc(c.etapa)}</td><td>${esc(c.proximo_retorno)}</td></tr>`).join("")}</tbody></table>`:vazio("Nenhuma conversa registrada","Quando alguém comentar uma palavra-chave, registre aqui para acompanhar qualificação, retorno e visita.")}`;
-$("#form-conversa").addEventListener("submit",async e=>{e.preventDefault();try{const j=await api("/api/conversas",Object.fromEntries(new FormData(e.target)));D.estado=j.estado;renderTudo();abrirAba("conversas")}catch(err){mostrarErro(err.message)}})}
-function renderAgencia(){$("[data-painel=agencia]").innerHTML=`<p class="eyebrow">Estratégia e aprendizado</p><h2>Agência 360</h2><p>Pesquisa, estratégia, recomendação e aprendizado por conversa qualificada, visita, proposta, venda e indicação. Curtida isolada não decide pauta.</p><div class="grade-2"><article class="card"><h3>Séries</h3><ul class="lista-regras"><li>Entra. Eu te mostro a conta</li><li>Entra. Eu te mostro o apê</li><li>Cidade e rotina em São Paulo</li><li>Vamos falar a verdade?</li><li>Antes de assinar</li><li>Cabe no seu bolso?</li></ul></article><article class="card"><h3>Produção semanal</h3><ul class="lista-regras"><li>Segunda: pesquisa e seleção</li><li>Terça: gravação</li><li>Quarta: rua e imóveis autorizados</li><li>Quinta: edição</li><li>Sexta: artes e revisão</li><li>Sábado: visitas</li><li>Domingo: análise e programação</li></ul></article><article class="card"><h3>Avaliador editorial</h3><p>Gancho, relevância, utilidade, originalidade, potencial de conversa e qualidade visual planejada. Nota é heurística, não previsão de alcance. Compliance bloqueia mesmo com nota alta.</p></article><article class="card"><h3>Estoque e seleção</h3><p>${D.base.esteira.length} itens na esteira de 90 dias e ${D.base.biblia.length} opções na Bíblia. A Agência seleciona; o calendário organiza; você aprova.</p><div class="acoes"><button data-ir="calendario">Abrir calendário</button><button data-ir="biblioteca">Abrir Bíblia</button></div></article></div>`}
-function renderResultados(){const etapas=["recepcao","qualificacao","simulacao","selecao","visita","negociacao","venda","pos-venda"];const contagem=e=>D.estado.conversas.filter(c=>c.etapa===e).length;$("[data-painel=resultados]").innerHTML=`<p class="eyebrow">Prova comercial</p><h2>Resultados</h2><p>Sem número inventado. Traço significa ainda sem medição registrada.</p><div class="kpi-grade"><div class="kpi"><strong>${somaMetricas("contatos")}</strong><span>Contatos</span></div><div class="kpi"><strong>${somaMetricas("qualificados")}</strong><span>Qualificados</span></div><div class="kpi"><strong>${somaMetricas("visitas")}</strong><span>Visitas</span></div><div class="kpi"><strong>${somaMetricas("vendas")}</strong><span>Vendas</span></div></div><div class="grade">${etapas.map(e=>`<article class="card"><div class="meta">Etapa</div><h3>${esc(e)}</h3><strong>${contagem(e)||"—"}</strong><p>Conversas nesta etapa.</p></article>`).join("")}</div>${Object.keys(D.estado.metricas||{}).length?"":vazio("Ainda sem métricas por peça","Depois da publicação assistida, registre contatos, qualificados, visitas e vendas por palavra-chave.")}`}
-function renderMarca(){$("[data-painel=marca]").innerHTML=`<p class="eyebrow">Identidade autoral</p><h2>Marca</h2><div class="grade-2"><article class="card"><h3>Posicionamento</h3><p>André Fernandes — Inteligência Imobiliária. Corretor autônomo em São Paulo inteira, primeiro imóvel e Minha Casa Minha Vida sem promessa.</p><p><strong>Assinatura editorial:</strong> Entra. Eu te mostro a conta.</p></article><article class="card"><h3>Direção visual</h3><p>Interface grafite, papel e âmbar para trabalhar por horas. Peça com cor livre por tema, tipografia condensada gigante, foto contextual, espaço negativo e hierarquia forte.</p><p>Sem gradiente roxo, brilho, card excessivo, frase motivacional ou indicador sem dado.</p></article><article class="card"><h3>Ativos</h3><p>Família exata Carlos, Sandra, Duda e Bob sem selo e nunca caso real. Andre 3D identificado como avatar. Rosto real aprovado, sem versão corporal rejeitada.</p><div class="acoes"><button data-ir="imagens">Ver imagens</button></div></article><article class="card"><h3>Peça limpa</h3><p>Decisão vigente: sem CRECI, nome ou assinatura dentro da arte. CRECI no perfil e controle interno. Identificação profissional segue pendente de validação normativa antes de peça comercial dependente dessa interpretação.</p></article></div>`}
-function renderCompliance(){$("[data-painel=compliance]").innerHTML=`<p class="eyebrow">Bloqueio antes do erro</p><h2>Compliance</h2><p>Compliance não é rodapé. É mecanismo de bloqueio de aprovação, exportação e publicação.</p><ul class="check"><li><strong>Bloquear</strong> taxa ou subsídio sem fonte oficial vigente, premissas e data.</li><li><strong>Bloquear</strong> oferta sem imóvel autorizado e tabela vigente.</li><li><strong>Reformular</strong> promessa de aprovação, entrada, parcela ou viralização.</li><li><strong>Bloquear</strong> imagem sem direito de uso ou referência de terceiro em peça final.</li><li><strong>Bloquear</strong> família como cliente real e avatar como pessoa real.</li><li><strong>Bloquear</strong> dado pessoal exposto, exportação sem aprovação e gasto sem autorização.</li></ul><div class="secao-cabeca"><div><h2>Regras vigentes e conflitos</h2><p>Conflito de manual não vira decisão automática.</p></div></div><article class="card"><ul class="lista-regras">${D.conflitos.map(c=>`<li>${esc(c)}</li>`).join("")}</ul></article><article class="card"><h3>Persistência</h3><p>${D.infraestrutura_pendente?esc(D.aviso_infraestrutura):`Persistência ativa: ${esc(D.persistencia)}. Schema versão ${esc(D.schema_versao||"não informada")}.`}</p><p>Prova obrigatória: criar peça de teste marcada, redeployar, recuperar, restaurar backup em teste e só então guardar trabalho real.</p></article>`}
-function renderTudo(){renderHoje();renderCriar();renderCalendario();renderBiblioteca();renderImagens();renderConversas();renderAgencia();renderResultados();renderMarca();renderCompliance();abrirAba(abaAtual)}
-document.addEventListener("click",async e=>{try{mostrarErro("");const ir=e.target.closest("[data-ir]");if(ir){abrirAba(ir.dataset.ir);return}const teste=e.target.closest("[data-criar-teste]");if(teste){const j=await api("/api/pecas",{titulo:"Peça de teste de persistência",formato:"Estático",cta:"TESTE",origem:"teste-persistencia",teste:true,direcao:"Teste marcado para provar salvar, preservar e recuperar após redeploy.",legenda:"Registro de teste. Não publicar."});D.estado=j.estado;renderTudo();abrirAba("biblioteca");return}const usar=e.target.closest("[data-usar]");if(usar){const dados=JSON.parse(usar.dataset.usar);const j=await api("/api/pecas",{titulo:dados.titulo,formato:dados.formato,cta:dados.cta||"",data:dados.data||"",origem:dados.origem||"calendario-janeiro"});D.estado=j.estado;renderTudo();abrirAba("criar");return}const aprovar=e.target.closest("[data-status]");if(aprovar){const j=await api("/api/pecas/status",{id:aprovar.dataset.status,status:"aprovada"});D.estado=j.estado;renderTudo();return}const detalhe=e.target.closest("[data-detalhe]");if(detalhe){const p=D.estado.pecas.find(x=>x.id===detalhe.dataset.detalhe);if(p){abrirAba("biblioteca");const alvo=$("#detalhe-peca");alvo.innerHTML=detalhePeca(p);alvo.scrollIntoView({behavior:"smooth"}) }return}const exportar=e.target.closest("[data-exportar]");if(exportar&&!exportar.disabled){const j=await api("/api/pecas/exportar",{id:exportar.dataset.exportar});alert("Pacote exportável pronto: "+j.pacote.titulo+"\n"+j.regra);return}const ativo=e.target.closest("[data-ativo]");if(ativo){abrirAba("criar");const campo=$('#form-peca [name="ativo"]');if(campo)campo.value=ativo.dataset.ativo;mostrarErro("Ativo selecionado: "+ativo.dataset.ativo)}}catch(err){mostrarErro(err.message)}});
+let D = null, abaAtual = "hoje", detalheId = "";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g,
+  c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const titulos = { hoje: "Hoje", criar: "Criar", calendario: "Calendário",
+  biblioteca: "Biblioteca", imagens: "Imagens", conversas: "Conversas",
+  agencia: "Agência 360", resultados: "Resultados", marca: "Marca",
+  compliance: "Compliance" };
+
+function mostrarErro(msg) {
+  const e = $("#erro-global");
+  e.textContent = msg;
+  e.classList.toggle("hidden", !msg);
+}
+async function api(path, body) {
+  const r = await fetch(path, { method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF": D?.csrf || "" },
+    body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((j.bloqueios || [j.error]).filter(Boolean).join(" ") ||
+    "Falha na solicitação.");
+  return j;
+}
+async function carregar() {
+  try {
+    const r = await fetch("/api/state");
+    $("#carregando").classList.add("hidden");
+    if (r.status === 401) { $("#login").classList.remove("hidden"); return; }
+    if (!r.ok) throw new Error("Não foi possível carregar a plataforma.");
+    D = await r.json();
+    $("#login").classList.add("hidden");
+    $("#app").classList.remove("hidden");
+    $("#usuario").textContent = D.usuario || "";
+    $("#persistencia").textContent = D.infraestrutura_pendente
+      ? "Infraestrutura pendente" : "Postgres conectado";
+    const aviso = $("#infra-aviso");
+    aviso.textContent = D.aviso_infraestrutura || "";
+    aviso.classList.toggle("hidden", !D.aviso_infraestrutura);
+    renderTudo();
+  } catch (err) {
+    $("#carregando").classList.add("hidden");
+    $("#login").classList.remove("hidden");
+    $("#login-erro").textContent = err.message;
+  }
+}
+const errosLogin = { "nao-autorizado": "Este Gmail não está autorizado.",
+  login: "Não foi possível concluir o login Google. Tente novamente.",
+  tentativas: "Muitas tentativas. Aguarde 10 minutos." };
+const erroLogin = new URLSearchParams(location.search).get("erro");
+if (erroLogin) $("#login-erro").textContent = errosLogin[erroLogin] || errosLogin.login;
+$("#logout").addEventListener("click", async () => {
+  await api("/api/logout", {}).catch(() => {});
+  location.href = "/";
+});
+$("#recolher").addEventListener("click", () => {
+  const recolhido = $("#app").classList.toggle("recolhido");
+  $("#recolher").textContent = recolhido ? "›" : "‹";
+  $("#recolher").setAttribute("aria-expanded", String(!recolhido));
+  $("#recolher").setAttribute("aria-label", recolhido ? "Expandir menu" : "Recolher menu");
+});
+function abrirAba(aba) {
+  abaAtual = aba;
+  $$("#nav button").forEach(x => x.classList.toggle("ativa", x.dataset.aba === aba));
+  $$("[data-painel]").forEach(p => p.classList.toggle("hidden", p.dataset.painel !== aba));
+  $("#titulo-area").textContent = titulos[aba] || aba;
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+$("#nav").addEventListener("click", e => {
+  const b = e.target.closest("button[data-aba]");
+  if (b) abrirAba(b.dataset.aba);
+});
+
+const rotuloStatus = p => p.teste ? "teste · rascunho" :
+  (p.validacao ? "validação · " : "") + (p.status || "rascunho");
+const aprovada = p => p.status === "aprovada" && p.aprovado_por && p.aprovacao_hash;
+const vazio = (titulo, texto) =>
+  `<div class="vazio"><h3>${esc(titulo)}</h3><p>${esc(texto)}</p></div>`;
+function indiceAtivo(nome) { return D.base.galeria.findIndex(x => x.arquivo === nome); }
+
+function previewPeca(p, grande = false) {
+  if (p.paginas && p.paginas.length) {
+    return `<div class="preview ${grande ? "grande" : ""}">
+      <img src="/api/pecas/${esc(p.id)}/arte/0.svg" loading="lazy"
+        alt="Arte da capa de ${esc(p.titulo)}, resolução ${esc((p.arte || {}).resolucao || "1080x1350")}">
+      <small>${esc(p.formato || "Não informado")} · ${p.paginas.length} páginas</small>
+      <strong>${esc(p.titulo)}</strong>
+      ${p.cta ? `<span class="cta">COMENTE ${esc(p.cta)}</span>` : ""}</div>`;
+  }
+  const idx = indiceAtivo(p.ativo);
+  const img = idx >= 0
+    ? `<img src="/api/imagens/${idx}/miniatura.svg" loading="lazy"
+        alt="Miniatura autenticada honesta do ativo ${esc(p.ativo)}; original privado ainda não sincronizado">`
+    : "";
+  return `<div class="preview ${grande ? "grande" : ""}">${img}
+    <small>${esc(p.formato || "Não informado")}</small>
+    <strong>${esc(p.titulo)}</strong>
+    ${p.cta ? `<span class="cta">${esc(p.cta)}</span>` : ""}</div>`;
+}
+
+function acoesPeca(p) {
+  return `<div class="acoes">
+    <button data-detalhe="${esc(p.id)}">Detalhe</button>
+    ${aprovada(p) ? "" : `<button data-status="aprovada" data-id="${esc(p.id)}">Aprovar</button>`}
+    ${p.status === "aprovada" ? `<button data-status="rascunho" data-id="${esc(p.id)}">Voltar a rascunho</button>` : ""}
+    <button data-exportar="${esc(p.id)}" ${aprovada(p) ? "" : "disabled"}
+      title="Exportar só peça aprovada pelo Andre">Exportar</button>
+  </div><p class="regra">Exportar só peça aprovada pelo Andre. Rascunho fica bloqueado.</p>`;
+}
+function cardPeca(p) {
+  return `<article class="card">${previewPeca(p)}<h3>${esc(p.titulo)}</h3>
+    <div class="meta"><span class="status">${esc(rotuloStatus(p))}</span> ·
+    ${esc(p.data || "sem data")} · ${esc(p.formato || "Não informado")} ·
+    palavra ${esc(p.cta || "não informada")} · origem ${esc(p.origem || "manual")} ·
+    versão ${esc(p.versao || 1)}</div>
+    ${p.ativo ? `<div class="meta">Ativo: ${esc(p.ativo)}</div>` : ""}
+    ${acoesPeca(p)}</article>`;
+}
+function blocoCompliance(p) {
+  const c = p.compliance || { bloqueios: [], alertas: [], score_editorial: 0 };
+  if (c.bloqueios && c.bloqueios.length)
+    return `<div class="bloqueios"><strong>Compliance bloqueou:</strong>
+      <ul>${c.bloqueios.map(b => `<li>${esc(b)}</li>`).join("")}</ul></div>`;
+  return `<div class="ok-box"><strong>Compliance sem bloqueio.</strong>
+    Score editorial ${esc(c.score_editorial)} (heurística, não previsão de alcance).
+    ${c.alertas && c.alertas.length ? `<br>Alertas: ${c.alertas.map(esc).join(" ")}` : ""}</div>`;
+}
+function detalhePeca(p) {
+  const copy = p.copy || {}, pos = p.pos_post || {}, briefing = p.briefing || {},
+    estrategia = p.estrategia || {};
+  const arte = (p.paginas || []).map((pg, i) =>
+    `<figure><img src="/api/pecas/${esc(p.id)}/arte/${i}.svg" loading="lazy"
+      alt="Página ${i + 1} da arte: ${esc(pg.titulo)}">
+      <figcaption>Página ${i + 1}/${p.paginas.length} · ${esc((p.arte || {}).resolucao || "1080x1350")}</figcaption></figure>`).join("");
+  const historico = (p.historico || []).map(h =>
+    `<li>Versão ${esc(h.versao)} <button data-restaurar="${esc(p.id)}" data-versao="${esc(h.versao)}">Restaurar como nova versão</button></li>`).join("");
+  return `<section class="card"><p class="eyebrow">Detalhe da peça · versão ${esc(p.versao || 1)}</p>
+    ${previewPeca(p, true)}<h3>${esc(p.titulo)}</h3>
+    <p><span class="status">${esc(rotuloStatus(p))}</span> · ${esc(p.data || "sem data")} ·
+    ${esc(p.formato || "Não informado")} · palavra ${esc(p.cta || "não informada")}</p>
+    ${blocoCompliance(p)}
+    ${arte ? `<h4>Arte completa</h4><div class="arte-paginas">${arte}</div>` : ""}
+    <h4>Briefing</h4><p>${esc(briefing.objetivo || "Não preenchido")}<br>
+      <span class="meta">Público: ${esc(briefing.publico || "não informado")} ·
+      Dor: ${esc(briefing.dor || "não informada")}</span></p>
+    <h4>Estratégia</h4><p>${esc(estrategia.serie || "Sem série")} ·
+      ${esc(estrategia.pilar || "sem pilar")} · ${esc(estrategia.etapa || "sem etapa")}<br>
+      <span class="meta">Métrica: ${esc(estrategia.metrica || "não definida")}</span></p>
+    <h4>Referências</h4><p>${(p.referencias || []).map(esc).join("<br>") || "Nenhuma referência registrada."}</p>
+    <h4>Roteiro</h4><p>${esc(p.roteiro || p.direcao || "Roteiro ainda não preenchido.").replace(/\n/g, "<br>")}</p>
+    <h4>Ativos vinculados</h4><p>${(p.ativos_vinculados || []).map(esc).join(", ") || "Arte tipográfica, sem foto vinculada."}</p>
+    <h4>Legenda</h4><p>${esc(copy.legenda || p.legenda || "Legenda ainda não preenchida.")}</p>
+    <p class="meta">${(copy.hashtags || []).map(esc).join(" ")}</p>
+    <h4>Comentário fixado</h4><p>${esc(copy.comentario_fixado || "Não preenchido.")}</p>
+    <h4>Pós-post</h4><p>Material: ${esc(pos.material || "não preparado")}<br>
+      Resposta rápida: ${esc(pos.resposta_rapida || "não preparada")}</p>
+    <ol>${(pos.perguntas || []).map(q => `<li>${esc(q)}</li>`).join("")}</ol>
+    ${historico ? `<h4>Histórico de versões</h4><ul>${historico}</ul>` : ""}
+    ${acoesPeca(p)}</section>`;
+}
+function somaMetricas(campo) {
+  const vals = Object.values(D.estado.metricas || {});
+  if (!vals.length) return "—";
+  const total = vals.reduce((a, m) => a + Number(m[campo] || 0), 0);
+  return total || "—";
+}
+const numeroOuTraco = n => n ? n : "—";
+
+function renderHoje() {
+  const cal = D.base.calendario_janeiro, pecas = D.estado.pecas;
+  const p2 = pecas.find(p => p.id === "p2-001");
+  const conversas = D.estado.conversas;
+  const etapasP2 = p2 ? [
+    ["Briefing e estratégia salvos", !!(p2.briefing || {}).objetivo],
+    ["Roteiro de 6 páginas editável", (p2.paginas || []).length === 6],
+    ["Arte determinística 1080x1350", (p2.paginas || []).length === 6],
+    ["Legenda, CTA SIMULAR e pós-post prontos", !!(p2.copy || {}).legenda],
+    ["Compliance sem bloqueio", !(p2.compliance || {}).bloqueios?.length],
+    ["Aprovação do Andre", aprovada(p2)],
+    ["Exportação liberada", !!p2.exportavel],
+  ] : [];
+  $("[data-painel=hoje]").innerHTML = `
+  <div class="hero">
+    <section class="hero-main"><p class="eyebrow">Seu dia, André</p>
+      <h1>O que precisa avançar para vender hoje?</h1>
+      <p>Estúdio criativo, calendário, conversas e prova comercial em uma mesa só.
+      Sem número inventado, sem publicação sem sua aprovação.</p>
+      <div class="acoes"><button class="primario" data-ir="criar">Criar peça</button>
+      <button data-ir="conversas">Conversas</button>
+      <button data-criar-teste>Peça de teste de persistência</button></div>
+    </section>
+    <section class="hero-side"><p class="eyebrow">Prioridade nº 1</p>
+      <h2>Primeira peça completa</h2>
+      ${p2 ? `<p><strong>${esc(p2.titulo)}</strong><br>
+        <span class="status">${esc(rotuloStatus(p2))}</span> Carrossel de 6 páginas,
+        CTA ${esc(p2.cta)}. Exportação bloqueada até sua aprovação.</p>
+        <ul class="checklist">${etapasP2.map(([t, feito]) =>
+          `<li class="${feito ? "feito" : ""}">${esc(t)}</li>`).join("")}</ul>
+        <div class="acoes"><button class="primario" data-detalhe="p2-001">Abrir no estúdio</button></div>`
+      : `<p>Carregue a peça de validação P2-001, carrossel educativo
+        “Comprar um apê começa antes da visita”, CTA SIMULAR, sem número financeiro
+        e sem imóvel. Ela nasce em rascunho, com exportação bloqueada.</p>
+        <div class="acoes"><button class="primario" data-p2>Carregar peça P2-001</button></div>`}
+    </section>
+  </div>
+  <div class="kpi-grade">
+    <div class="kpi"><strong>${numeroOuTraco(conversas.length)}</strong><span>Conversas registradas</span></div>
+    <div class="kpi"><strong>${somaMetricas("qualificados")}</strong><span>Conversas qualificadas</span></div>
+    <div class="kpi"><strong>${somaMetricas("visitas")}</strong><span>Visitas</span></div>
+    <div class="kpi"><strong>${somaMetricas("vendas")}</strong><span>Vendas</span></div>
+  </div>
+  <p class="regra">Traço significa ainda sem medição registrada. Sem número inventado.</p>
+  <div class="secao-cabeca"><div><h2>Semana de abertura</h2>
+    <p>4 a 10/01/2027 · planejamento em rascunho. Planejamento não é aprovação.</p></div>
+    <button data-ir="calendario">Calendário completo</button></div>
+  <div class="grade">${cal.map(c => {
+    const p = pecas.find(x => x.titulo === c.titulo && x.data === c.data);
+    return `<article class="card"><div class="preview"><small>${esc(c.formato)}</small>
+      <strong>${esc(c.titulo)}</strong><span class="cta">${esc(c.cta)}</span></div>
+      <div class="meta"><span class="status">${esc(p ? rotuloStatus(p) : "planejada · rascunho")}</span>
+      · ${esc(c.data)} · palavra ${esc(c.cta)}</div></article>`;
+  }).join("")}</div>`;
+}
+
+function renderCriar() {
+  const detalhe = D.estado.pecas.find(p => p.id === detalheId);
+  $("[data-painel=criar]").innerHTML = `
+  <p class="eyebrow">Estúdio criativo</p><h2>Da ideia à peça aprovada</h2>
+  <p>Fluxo completo: briefing, estratégia, referências, roteiro, ativos, arte,
+  copy, pós-post, compliance, versionamento, aprovação e exportação.
+  Peça limpa, cor livre, um fato por página. Mudança substancial invalida aprovação.</p>
+  <div class="etapas">${["1 Briefing", "2 Estratégia", "3 Referências", "4 Roteiro",
+    "5 Ativos", "6 Arte", "7 Copy", "8 Pós-post", "9 Compliance", "10 Aprovação"]
+    .map((e, i) => `<div class="etapa ${i === 0 ? "ativa" : ""}">${e}</div>`).join("")}</div>
+  <div class="acoes"><button class="primario" data-p2>Carregar peça de validação P2-001</button></div>
+  <form id="form-peca" class="card"><h3>Nova peça</h3><div class="form-grade">
+    <label class="inteiro">Título<input name="titulo" required maxlength="200"
+      placeholder="Entra. Eu te mostro a conta."></label>
+    <label>Formato<select name="formato"><option>Reel</option><option>Carrossel</option>
+      <option>Story</option><option>Estático</option></select></label>
+    <label>Palavra-chave CTA<input name="cta" maxlength="30" placeholder="SIMULAR"></label>
+    <label>Data planejada<input name="data" type="date"></label>
+    <label class="inteiro">Briefing: objetivo<textarea name="briefing_objetivo" rows="2"></textarea></label>
+    <label class="inteiro">Roteiro ou páginas<textarea name="roteiro" rows="4"></textarea></label>
+    <label class="inteiro">Legenda<textarea name="legenda" rows="3"></textarea></label>
+    <label class="inteiro">Material do pós-post<textarea name="pos_material" rows="2"></textarea></label>
+  </div><div class="acoes"><button class="primario" type="submit">Salvar rascunho</button></div></form>
+  <div class="secao-cabeca"><div><h2>Minhas peças</h2>
+    <p>Status, arte, legenda, direção e ações conforme aprovação.</p></div></div>
+  <div id="detalhe-criar">${detalhe ? detalhePeca(detalhe) : ""}</div>
+  <div class="grade">${D.estado.pecas.map(cardPeca).join("") ||
+    vazio("Nenhuma peça ainda", "Crie um rascunho ou use um item do calendário e da Bíblia.")}</div>`;
+  $("#form-peca").addEventListener("submit", async e => {
+    e.preventDefault();
+    try {
+      const f = Object.fromEntries(new FormData(e.target));
+      f.briefing = { objetivo: f.briefing_objetivo || "" };
+      f.copy = { legenda: f.legenda || "", hashtags: [], comentario_fixado: "" };
+      f.pos_post = { material: f.pos_material || "", perguntas: [], resposta_rapida: "" };
+      const j = await api("/api/pecas", f);
+      D.estado = j.estado; renderTudo(); abrirAba("criar");
+    } catch (err) { mostrarErro(err.message); }
+  });
+}
+
+function renderCalendario() {
+  const e = D.base.esteira;
+  $("[data-painel=calendario]").innerHTML = `
+  <p class="eyebrow">Seleção estratégica</p><h2>Calendário de 90 dias</h2>
+  <p>Janeiro atração, fevereiro confiança, março conversão.
+  <strong>Planejamento não é aprovação:</strong> cada item precisa virar peça,
+  passar por compliance e receber sua aprovação antes de qualquer publicação.</p>
+  <div class="filtros">
+    <select id="f-fase" aria-label="Filtrar por fase"><option value="">Todas as fases</option>
+      ${[...new Set(e.map(x => x.Fase))].map(f => `<option>${esc(f)}</option>`).join("")}</select>
+    <select id="f-formato" aria-label="Filtrar por formato"><option value="">Todos os formatos</option>
+      ${[...new Set(e.map(x => x.Formato))].map(f => `<option>${esc(f)}</option>`).join("")}</select>
+    <input id="f-q" type="search" placeholder="Buscar no calendário" aria-label="Buscar no calendário">
+  </div><p id="cal-total" class="meta"></p><div id="esteira" class="grade"></div>`;
+  const desenha = () => {
+    const fase = $("#f-fase").value, fmt = $("#f-formato").value,
+      q = $("#f-q").value.toLowerCase();
+    const itens = e.filter(x => (!fase || x.Fase === fase) && (!fmt || x.Formato === fmt) &&
+      JSON.stringify(x).toLowerCase().includes(q));
+    $("#cal-total").textContent = `${itens.length} item(ns) planejado(s) de 90. Nenhum aprovado por estar aqui.`;
+    $("#esteira").innerHTML = itens.map(x => `<article class="card">
+      <div class="meta">${esc(x.Data)} · ${esc(x.Fase)} · ${esc(x.Formato)}</div>
+      <h3>${esc(x.Gancho)}</h3><p>${esc(x.Conteúdo)}</p>
+      <div class="meta"><span class="status">planejada · rascunho</span> CTA ${esc(x.CTA)}</div>
+      <div class="acoes"><button data-usar-cal="${esc(x.ID)}">Usar como peça</button></div>
+      </article>`).join("") || vazio("Nada encontrado", "Ajuste fase, formato ou busca.");
+  };
+  ["f-fase", "f-formato", "f-q"].forEach(id =>
+    $("#" + id).addEventListener("input", desenha));
+  desenha();
+}
+
+function renderBiblioteca() {
+  const b = D.base.biblia;
+  const detalhe = D.estado.pecas.find(p => p.id === detalheId);
+  $("[data-painel=biblioteca]").innerHTML = `
+  <p class="eyebrow">Estoque criativo pesquisável</p><h2>Biblioteca</h2>
+  <p>Suas peças e a Bíblia 2027 com 720 opções presenciais e faceless.
+  Estoque não é calendário aprovado.</p>
+  <div id="detalhe-peca">${detalhe ? detalhePeca(detalhe) : ""}</div>
+  <div class="grade">${D.estado.pecas.map(cardPeca).join("") ||
+    vazio("Nenhuma peça salva", "Use um item da Bíblia ou crie no estúdio.")}</div>
+  <div class="filtros">
+    <select id="b-fonte" aria-label="Filtrar por fonte"><option value="">Presencial e faceless</option>
+      ${[...new Set(b.map(x => x._fonte))].map(f => `<option>${esc(f)}</option>`).join("")}</select>
+    <select id="b-formato" aria-label="Filtrar por formato"><option value="">Todos os formatos</option>
+      ${[...new Set(b.map(x => x._formato))].map(f => `<option>${esc(f)}</option>`).join("")}</select>
+    <select id="b-objetivo" aria-label="Filtrar por objetivo"><option value="">Todos os objetivos</option>
+      ${[...new Set(b.map(x => x.Objetivo))].map(f => `<option>${esc(f)}</option>`).join("")}</select>
+    <input id="b-q" type="search" placeholder="Buscar tema, gancho ou CTA" aria-label="Buscar na Bíblia">
+  </div><p id="biblia-total" class="meta"></p><div id="biblia" class="grade"></div>
+  <div class="paginacao"><button id="b-ant">Anterior</button>
+    <span id="b-pagina" class="meta"></span><button id="b-prox">Próxima</button></div>`;
+  let pagina = 0;
+  const porPagina = 60;
+  const desenha = () => {
+    const fonte = $("#b-fonte").value, fmt = $("#b-formato").value,
+      obj = $("#b-objetivo").value, q = $("#b-q").value.toLowerCase();
+    const itens = b.filter(x => (!fonte || x._fonte === fonte) &&
+      (!fmt || x._formato === fmt) && (!obj || x.Objetivo === obj) &&
+      JSON.stringify(x).toLowerCase().includes(q));
+    const paginas = Math.max(1, Math.ceil(itens.length / porPagina));
+    pagina = Math.min(pagina, paginas - 1);
+    $("#biblia-total").textContent = `${itens.length} opção(ões) encontradas de 720.`;
+    $("#b-pagina").textContent = `Página ${pagina + 1} de ${paginas}`;
+    $("#biblia").innerHTML = itens.slice(pagina * porPagina, (pagina + 1) * porPagina)
+      .map(x => `<article class="card"><div class="meta">${esc(x._fonte)} ·
+        ${esc(x._formato)} · ${esc(x.Objetivo)}</div><h3>${esc(x["Gancho / capa"])}</h3>
+        <p>${esc(x.Tema)}</p><div class="meta">CTA ${esc(x.CTA)} · ${esc(x["Data sugerida"])}</div>
+        <div class="acoes"><button data-usar-biblia="${esc(x.ID)}">Usar como peça</button></div>
+        </article>`).join("") || vazio("Nada encontrado", "Ajuste os filtros da Biblioteca.");
+  };
+  ["b-fonte", "b-formato", "b-objetivo", "b-q"].forEach(id =>
+    $("#" + id).addEventListener("input", () => { pagina = 0; desenha(); }));
+  $("#b-ant").addEventListener("click", () => { pagina = Math.max(0, pagina - 1); desenha(); });
+  $("#b-prox").addEventListener("click", () => { pagina += 1; desenha(); });
+  desenha();
+}
+
+function renderImagens() {
+  const g = D.base.galeria, sincronizados = D.estado.ativos || [];
+  const cats = [...new Set(g.map(x => x.categoria))];
+  $("[data-painel=imagens]").innerHTML = `
+  <p class="eyebrow">Ativos autorizados</p><h2>Imagens</h2>
+  <p>94 referências catalogadas: 45 família exata, 29 posições do Andre incluindo
+  1 capa, 12 Andre 3D e 8 rosto real. Original privado ainda não sincronizado
+  aparece como referência honesta, nunca como foto falsa.</p>
+  <section class="card"><h3>Miniaturas reais sincronizadas (${sincronizados.length})</h3>
+    <p>Miniatura WebP de até 480px, guardada no armazenamento privado e servida
+    só com login. O original não entra no repositório público nem no banco.</p>
+    <div class="grade">${sincronizados.map(a => `<article class="card">
+      <img class="miniatura" loading="lazy" src="/api/ativos/${esc(a.id)}/miniatura.webp"
+        alt="Miniatura real de ${esc(a.nome)}">
+      <h3>${esc(a.nome)}</h3><div class="meta">${esc(a.categoria)} ·
+      ${esc(a.miniatura_largura)}x${esc(a.miniatura_altura)} ·
+      direitos ${a.direitos_confirmados ? "confirmados" : "não confirmados"}</div>
+      </article>`).join("") ||
+      vazio("Nenhuma miniatura real ainda", "Envie um ativo autorizado abaixo para sincronizar a primeira.")}</div>
+    <form id="form-ativo"><div class="form-grade">
+      <label>Arquivo PNG, JPEG ou WebP<input name="arquivo" type="file"
+        accept="image/png,image/jpeg,image/webp" required></label>
+      <label>Nome do ativo<input name="nome" required maxlength="160"></label>
+      <label>Categoria<select name="categoria"><option>familia-exata</option>
+        <option>andre-3d</option><option>rosto-real</option><option>autorizado</option></select></label>
+      <label>Origem autorizada<input name="origem" maxlength="200"></label>
+      <label>Direitos de uso<select name="direitos"><option value="sim">Confirmados</option>
+        <option value="nao">Ainda não confirmados</option></select></label>
+    </div><div class="acoes"><button class="primario" type="submit">Sincronizar miniatura real</button></div></form>
+  </section>
+  <div class="filtros">
+    <select id="f-cat" aria-label="Filtrar por categoria"><option value="">Todas as categorias</option>
+      ${cats.map(c => `<option>${esc(c)}</option>`).join("")}</select>
+    <input id="f-busca" type="search" placeholder="Buscar arquivo" aria-label="Buscar arquivo">
+  </div><div id="galeria" class="grade"></div>`;
+  const desenha = () => {
+    const cat = $("#f-cat").value, q = $("#f-busca").value.toLowerCase();
+    const itens = g.map((x, i) => ({ ...x, _idx: i }))
+      .filter(x => (!cat || x.categoria === cat) && x.arquivo.toLowerCase().includes(q));
+    $("#galeria").innerHTML = itens.map(x => `<article class="card">
+      <img class="miniatura" loading="lazy" src="/api/imagens/${x._idx}/miniatura.svg"
+        alt="Miniatura autenticada honesta de ${esc(x.arquivo)}; original privado ainda não sincronizado">
+      <h3>${esc(x.arquivo)}</h3><div class="meta">${esc(x.categoria)} ·
+      Miniatura autenticada · original privado ainda não sincronizado</div></article>`).join("") ||
+      vazio("Nada encontrado", "Ajuste categoria ou busca.");
+  };
+  $("#f-cat").addEventListener("input", desenha);
+  $("#f-busca").addEventListener("input", desenha);
+  desenha();
+  $("#form-ativo").addEventListener("submit", async e => {
+    e.preventDefault();
+    try {
+      const f = new FormData(e.target), arquivo = f.get("arquivo");
+      const base64 = await new Promise((resolve, reject) => {
+        const leitor = new FileReader();
+        leitor.onload = () => resolve(String(leitor.result).split(",")[1]);
+        leitor.onerror = reject;
+        leitor.readAsDataURL(arquivo);
+      });
+      const j = await api("/api/ativos", { nome: f.get("nome"), categoria: f.get("categoria"),
+        origem: f.get("origem"), direitos_confirmados: f.get("direitos") === "sim",
+        imagem_base64: base64 });
+      D.estado = j.estado; renderTudo(); abrirAba("imagens");
+    } catch (err) { mostrarErro(err.message); }
+  });
+}
+
+function renderConversas() {
+  $("[data-painel=conversas]").innerHTML = `
+  <p class="eyebrow">Atendimento e vendas</p><h2>Conversas</h2>
+  <p>Origem, qualificação, conta, visita, proposta, fechamento, pós-venda e
+  indicação. Dados mínimos, sem documento sensível.</p>
+  <form id="form-conversa" class="card"><div class="form-grade">
+    <label>Nome<input name="nome" maxlength="120"></label>
+    <label>Palavra-chave<input name="palavra_chave" maxlength="30"></label>
+    <label>Etapa<select name="etapa"><option>recepcao</option><option>qualificacao</option>
+      <option>simulacao</option><option>selecao</option><option>visita</option>
+      <option>negociacao</option><option>venda</option><option>pos-venda</option></select></label>
+    <label>Próximo retorno<input name="proximo_retorno" type="date"></label>
+  </div><div class="acoes"><button class="primario" type="submit">Registrar conversa</button></div></form>
+  <div class="grade">${D.estado.conversas.map(c => `<article class="card">
+    <h3>${esc(c.nome || "Sem nome")}</h3><div class="meta">${esc(c.palavra_chave)} ·
+    ${esc(c.etapa)} · retorno ${esc(c.proximo_retorno || "não marcado")}</div></article>`).join("") ||
+    vazio("Nenhuma conversa registrada", "Quando o primeiro SIMULAR chegar, registre aqui a origem e o próximo retorno.")}</div>`;
+  $("#form-conversa").addEventListener("submit", async e => {
+    e.preventDefault();
+    try {
+      const j = await api("/api/conversas", Object.fromEntries(new FormData(e.target)));
+      D.estado = j.estado; renderTudo(); abrirAba("conversas");
+    } catch (err) { mostrarErro(err.message); }
+  });
+}
+
+function renderAgencia() {
+  $("[data-painel=agencia]").innerHTML = `
+  <p class="eyebrow">Estratégia e aprendizado</p><h2>Agência 360</h2>
+  <p>Pesquisa, estratégia, recomendação e aprendizado por conversa qualificada,
+  visita, proposta, venda e indicação. Curtida isolada não decide pauta.</p>
+  <div class="grade-2">
+    <article class="card"><h3>Séries</h3><ul class="lista-regras">
+      <li>Entra. Eu te mostro a conta</li><li>Entra. Eu te mostro o apê</li>
+      <li>Cidade e rotina em São Paulo</li><li>Vamos falar a verdade</li>
+      <li>Antes de assinar</li><li>Cabe no seu bolso</li></ul></article>
+    <article class="card"><h3>Regras vigentes</h3>
+      <ul class="lista-regras">${D.conflitos.map(c => `<li>${esc(c)}</li>`).join("")}</ul></article>
+  </div>`;
+}
+function renderResultados() {
+  const etapas = ["recepcao", "qualificacao", "simulacao", "selecao", "visita",
+    "negociacao", "venda", "pos-venda"];
+  $("[data-painel=resultados]").innerHTML = `
+  <p class="eyebrow">Prova comercial</p><h2>Resultados</h2>
+  <p>Sem número inventado. Traço significa ainda sem medição registrada.</p>
+  <div class="kpi-grade">${etapas.map(e => {
+    const n = D.estado.conversas.filter(c => c.etapa === e).length;
+    return `<div class="kpi"><strong>${numeroOuTraco(n)}</strong><span>${esc(e)}</span></div>`;
+  }).join("")}</div>`;
+}
+function renderMarca() {
+  $("[data-painel=marca]").innerHTML = `
+  <p class="eyebrow">Identidade autoral</p><h2>Marca</h2>
+  <div class="grade-2">
+    <article class="card"><h3>Posicionamento</h3>
+      <p>André Fernandes — Inteligência Imobiliária. Corretor autônomo em São Paulo
+      inteira, primeiro imóvel e Minha Casa Minha Vida sem promessa.</p>
+      <p><strong>Assinatura editorial:</strong> Entra. Eu te mostro a conta.</p></article>
+    <article class="card"><h3>Peça limpa, cor livre</h3>
+      <p>Sem CRECI, nome ou assinatura na arte, por decisão do Andre. CRECI fica no
+      perfil e no controle interno. Identificação profissional segue pendente de
+      validação normativa antes de anúncio.</p></article>
+  </div>`;
+}
+function renderCompliance() {
+  $("[data-painel=compliance]").innerHTML = `
+  <p class="eyebrow">Bloqueio antes do erro</p><h2>Compliance</h2>
+  <p>Compliance não é rodapé. É mecanismo de bloqueio de aprovação, exportação e publicação.</p>
+  <ul class="check">
+    <li><strong>Bloquear</strong> taxa, juros ou subsídio sem fonte oficial vigente, premissas e data.</li>
+    <li><strong>Bloquear</strong> oferta sem imóvel autorizado e tabela vigente.</li>
+    <li><strong>Bloquear</strong> promessa de aprovação, parcela, entrada ou viralização.</li>
+    <li><strong>Bloquear</strong> imagem sem direitos, família como cliente e avatar sem identificação.</li>
+    <li><strong>Bloquear</strong> cópia de referência de terceiro e faceless sem voz licenciada.</li>
+    <li><strong>Bloquear</strong> gasto e publicação sem autorização expressa do Andre.</li>
+    <li>Score editorial é heurística. Bloqueio vence score alto.</li>
+  </ul>`;
+}
+function renderTudo() {
+  renderHoje(); renderCriar(); renderCalendario(); renderBiblioteca();
+  renderImagens(); renderConversas(); renderAgencia(); renderResultados();
+  renderMarca(); renderCompliance(); abrirAba(abaAtual);
+}
+
+document.addEventListener("click", async e => {
+  try {
+    mostrarErro("");
+    const ir = e.target.closest("[data-ir]");
+    if (ir) { abrirAba(ir.dataset.ir); return; }
+    if (e.target.closest("[data-p2]")) {
+      const j = await api("/api/estudio/p2-001", {});
+      D.estado = j.estado; detalheId = "p2-001"; renderTudo(); abrirAba("criar"); return;
+    }
+    if (e.target.closest("[data-criar-teste]")) {
+      const j = await api("/api/pecas", { titulo: "Peça de teste de persistência",
+        formato: "Estático", cta: "TESTE", origem: "teste-persistencia", teste: true,
+        direcao: "Teste marcado para provar salvar, preservar e recuperar após redeploy.",
+        legenda: "Peça de teste. Não publicar." });
+      D.estado = j.estado; renderTudo(); abrirAba("criar"); return;
+    }
+    const detalhe = e.target.closest("[data-detalhe]");
+    if (detalhe) {
+      detalheId = detalhe.dataset.detalhe; renderTudo(); abrirAba("criar"); return;
+    }
+    const status = e.target.closest("[data-status]");
+    if (status) {
+      const j = await api("/api/pecas/status",
+        { id: status.dataset.id, status: status.dataset.status });
+      D.estado = j.estado; renderTudo(); return;
+    }
+    const exportar = e.target.closest("[data-exportar]");
+    if (exportar && !exportar.disabled) {
+      const j = await api("/api/pecas/exportar", { id: exportar.dataset.exportar });
+      const blob = new Blob([JSON.stringify(j.pacote, null, 2)],
+        { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "peca-aprovada.json"; a.click();
+      URL.revokeObjectURL(a.href); return;
+    }
+    const restaurar = e.target.closest("[data-restaurar]");
+    if (restaurar) {
+      const j = await api("/api/pecas/restaurar-versao",
+        { id: restaurar.dataset.restaurar, versao: Number(restaurar.dataset.versao) });
+      D.estado = j.estado; renderTudo(); abrirAba("criar"); return;
+    }
+    const usarCal = e.target.closest("[data-usar-cal]");
+    if (usarCal) {
+      const x = D.base.esteira.find(i => i.ID === usarCal.dataset.usarCal);
+      const j = await api("/api/pecas", { titulo: x.Gancho, formato: x.Formato,
+        cta: String(x.CTA || "").split(/\s/)[0], origem: "calendario-90",
+        direcao: x.Conteúdo, legenda: x.Legenda || "" });
+      D.estado = j.estado; renderTudo(); abrirAba("criar"); return;
+    }
+    const usarBiblia = e.target.closest("[data-usar-biblia]");
+    if (usarBiblia) {
+      const x = D.base.biblia.find(i => i.ID === usarBiblia.dataset.usarBiblia);
+      const j = await api("/api/pecas", { titulo: x["Gancho / capa"],
+        formato: x._formato, cta: String(x.CTA || "").split(/\s/)[0],
+        origem: "biblia-720", direcao: x["Direção de arte"] || "",
+        legenda: x["Legenda pronta"] || "" });
+      D.estado = j.estado; renderTudo(); abrirAba("criar"); return;
+    }
+  } catch (err) { mostrarErro(err.message); }
+});
 carregar();

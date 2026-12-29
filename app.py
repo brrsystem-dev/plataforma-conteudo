@@ -64,11 +64,15 @@ CONFLITOS = [
 ]
 
 # ---------------------------------------------------------------- persistência
-SCHEMA_VERSAO = 2
+SCHEMA_VERSAO = 3
 MIGRACOES = [
     (1, "estado chave/valor"),
     (2, "auditoria e versao de schema"),
+    (3, "ativos privados com miniatura webp e metadados"),
 ]
+MAX_ATIVOS = 20
+MAX_MINIATURA_BYTES = 250_000
+MAX_UPLOAD_BYTES = 8_000_000
 
 
 class BancoIndisponivel(RuntimeError):
@@ -151,6 +155,7 @@ class Banco:
                 c.execute("CREATE TABLE IF NOT EXISTS estado (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)")
                 c.execute("CREATE TABLE IF NOT EXISTS schema_migrations (versao INTEGER PRIMARY KEY, descricao TEXT NOT NULL, aplicada_em TEXT NOT NULL)")
                 c.execute("CREATE TABLE IF NOT EXISTS audit_logs (id INTEGER PRIMARY KEY, evento TEXT NOT NULL, ator TEXT NOT NULL, detalhe TEXT NOT NULL, criado_em TEXT NOT NULL)" if not self.url else "CREATE TABLE IF NOT EXISTS audit_logs (id BIGSERIAL PRIMARY KEY, evento TEXT NOT NULL, ator TEXT NOT NULL, detalhe TEXT NOT NULL, criado_em TEXT NOT NULL)")
+                c.execute("CREATE TABLE IF NOT EXISTS ativos (id TEXT PRIMARY KEY, metadados TEXT NOT NULL, miniatura " + ("BYTEA" if self.url else "BLOB") + " NOT NULL)")
                 agora = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
                 for versao, descricao in MIGRACOES:
                     c.execute(
@@ -208,27 +213,105 @@ class Banco:
         except Exception:
             pass
 
+    def salvar_ativo(self, ativo_id, metadados, miniatura_bytes):
+        if len(miniatura_bytes) > MAX_MINIATURA_BYTES:
+            raise ValueError("Miniatura acima do limite privado.")
+        sql = (f"INSERT INTO ativos (id, metadados, miniatura) VALUES ({self.ph},{self.ph},{self.ph}) "
+               "ON CONFLICT(id) DO UPDATE SET metadados=excluded.metadados, miniatura=excluded.miniatura")
+        with self._conn() as c:
+            c.execute(sql, (ativo_id, json.dumps(metadados, ensure_ascii=False), miniatura_bytes))
+
+    def obter_ativo(self, ativo_id):
+        with self._conn() as c:
+            cur = c.execute(f"SELECT metadados, miniatura FROM ativos WHERE id={self.ph}", (ativo_id,))
+            row = cur.fetchone()
+        if not row:
+            return None
+        return json.loads(row[0]), bytes(row[1])
+
+    def listar_ativos(self):
+        with self._conn() as c:
+            cur = c.execute("SELECT metadados, miniatura FROM ativos ORDER BY id")
+            rows = cur.fetchall()
+        return [(json.loads(r[0]), bytes(r[1])) for r in rows]
+
+
+def _checksum_backup(estado, ativos):
+    canonico = json.dumps({"estado": estado, "ativos": ativos}, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(canonico.encode()).hexdigest()
+
 
 def exportar_backup(banco_obj):
-    """Backup lógico do estado, sem URL/segredo. Arquivo deve ficar privado."""
+    """Backup lógico privado: estado, metadados e miniaturas dos ativos.
+
+    Sem URL/segredo. Miniatura vai em base64 porque o arquivo de backup é
+    privado e fora do Git; original nunca entra no backup nem no repositório.
+    """
+    estado = normalizar_estado(banco_obj.get("estado", estado_padrao()))
+    ativos = []
+    for metadados, miniatura in banco_obj.listar_ativos():
+        ativos.append({**metadados,
+                       "miniatura_base64": base64.b64encode(miniatura).decode(),
+                       "miniatura_sha256": hashlib.sha256(miniatura).hexdigest()})
     return {
-        "formato": "plataforma-conteudo-backup-v1",
+        "formato": "plataforma-conteudo-backup-v2",
         "schema_versao": SCHEMA_VERSAO,
         "exportado_em": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "estado": normalizar_estado(banco_obj.get("estado", estado_padrao())),
+        "estado": estado,
+        "ativos": ativos,
+        "checksum_sha256": _checksum_backup(estado, ativos),
     }
 
 
 def restaurar_backup(banco_obj, backup):
-    if not isinstance(backup, dict) or backup.get("formato") != "plataforma-conteudo-backup-v1":
+    if not isinstance(backup, dict) or backup.get("formato") not in {
+            "plataforma-conteudo-backup-v1", "plataforma-conteudo-backup-v2"}:
         raise ValueError("Formato de backup inválido.")
     estado = normalizar_estado(backup.get("estado") or {})
+    ativos = backup.get("ativos") or []
+    if backup.get("formato") == "plataforma-conteudo-backup-v2":
+        if backup.get("checksum_sha256") != _checksum_backup(estado, ativos):
+            raise ValueError("Checksum do backup não confere; restauração recusada.")
+    for ativo in ativos:
+        miniatura = base64.b64decode(ativo.get("miniatura_base64", ""), validate=True)
+        if hashlib.sha256(miniatura).hexdigest() != ativo.get("miniatura_sha256"):
+            raise ValueError("Miniatura do backup não confere; restauração recusada.")
+        metadados = {k: v for k, v in ativo.items()
+                     if k not in {"miniatura_base64", "miniatura_sha256"}}
+        banco_obj.salvar_ativo(str(ativo["id"]), metadados, miniatura)
     banco_obj.set("estado", estado)
     return estado
 
 
+def provar_backup_isolado(banco_origem):
+    """Exporta e restaura em banco temporário isolado, sem tocar produção.
+
+    Devolve só contagens e hashes curtos; nenhum segredo ou conteúdo pessoal.
+    """
+    import tempfile
+    backup = exportar_backup(banco_origem)
+    with tempfile.TemporaryDirectory() as tmp:
+        destino = Banco("", caminho=str(Path(tmp) / "isolado.db"), producao=False)
+        estado = restaurar_backup(destino, backup)
+        ativos = destino.listar_ativos()
+        p2 = next((p for p in estado["pecas"] if p.get("id") == "p2-001"), None)
+        return {
+            "ok": True,
+            "pecas": len(estado["pecas"]),
+            "conversas": len(estado["conversas"]),
+            "ativos": len(ativos),
+            "miniaturas_ok": all(
+                hashlib.sha256(m).hexdigest() ==
+                next(a["miniatura_sha256"] for a in backup["ativos"] if a["id"] == meta["id"])
+                for meta, m in ativos),
+            "p2_001_presente": bool(p2),
+            "checksum_prefixo": backup["checksum_sha256"][:12],
+            "schema_versao": SCHEMA_VERSAO,
+        }
+
+
 def estado_padrao():
-    return {"pecas": [], "conversas": [], "metricas": {}, "imovel_semana": None}
+    return {"pecas": [], "conversas": [], "metricas": {}, "imovel_semana": None, "ativos": []}
 
 
 def normalizar_estado(estado):
@@ -253,6 +336,23 @@ def normalizar_estado(estado):
         peca.setdefault("versao", 1)
         peca.setdefault("aprovado_em", "")
         peca.setdefault("aprovacao_hash", "")
+        peca.setdefault("validacao", False)
+        peca.setdefault("briefing", {})
+        peca.setdefault("estrategia", {})
+        peca.setdefault("referencias", [])
+        peca.setdefault("roteiro", "")
+        peca.setdefault("paginas", [])
+        peca.setdefault("ativos_vinculados", [])
+        peca.setdefault("arte", {"resolucao": "1080x1350", "cor_fundo": "#202722",
+                                 "cor_texto": "#F4F4F1", "cor_destaque": "#E7B746"})
+        peca.setdefault("copy", {"legenda": peca.get("legenda", ""), "hashtags": [],
+                                 "comentario_fixado": ""})
+        peca.setdefault("pos_post", {"material": "", "perguntas": [], "resposta_rapida": ""})
+        peca.setdefault("fonte_oficial", "")
+        peca.setdefault("data_fonte", "")
+        peca.setdefault("premissas", "")
+        peca.setdefault("historico", [])
+        peca["compliance"] = avaliar_compliance(peca, estado.get("ativos", []))
         if peca["status"] == "aprovada" and not peca.get("aprovado_por"):
             peca["status"] = "rascunho"
             peca["teste"] = True
@@ -262,7 +362,209 @@ def normalizar_estado(estado):
     estado["pecas"] = pecas
     estado.setdefault("conversas", [])
     estado.setdefault("metricas", {})
+    estado.setdefault("ativos", [])
     return estado
+
+
+# ------------------------------------------------------------------ compliance
+_PROMESSA = re.compile(
+    r"(aprova[cç][aã]o garantida|garantid[oa]\b|sem entrada garantida|"
+    r"100% aprovado|viraliza[cç][aã]o garantida|retorno garantido)", re.I)
+_NUMERO_FINANCEIRO = re.compile(
+    r"(R\$\s*[\d.,]+|\d+[.,]?\d*\s*%|\b(taxa|juros|subs[ií]dio|parcela|"
+    r"presta[cç][aã]o|entrada)\b[^.]{0,40}\d)", re.I)
+_COPIA = re.compile(r"(copiar exatamente|copia fiel|mesma arte|clonar o post)", re.I)
+_DEPOIMENTO = re.compile(
+    r"(depoimento de cliente|cliente real|fam[ií]lia (comprou|conquistou|realizou)|"
+    r"entrega de chaves da fam[ií]lia)", re.I)
+_GENERICO = re.compile(
+    r"^(seu sonho|realize seu sonho|oportunidade [uú]nica|n[aã]o perca|"
+    r"venha conhecer|imperd[ií]vel)", re.I)
+
+
+def _texto_peca(peca):
+    partes = [peca.get("titulo", ""), peca.get("legenda", ""), peca.get("roteiro", ""),
+              peca.get("direcao", "")]
+    for pagina in peca.get("paginas", []) or []:
+        if isinstance(pagina, dict):
+            partes += [str(pagina.get("titulo", "")), str(pagina.get("texto", ""))]
+    copy_ = peca.get("copy") or {}
+    partes.append(str(copy_.get("legenda", "")))
+    return " ".join(str(x) for x in partes)
+
+
+def avaliar_compliance(peca, ativos_estado=None):
+    """Bloqueios duros da Agência 360; score é heurística, nunca previsão."""
+    bloqueios, alertas = [], []
+    texto = _texto_peca(peca)
+    if _PROMESSA.search(texto):
+        bloqueios.append("Promessa de aprovação, resultado ou viralização. Reformular sem garantia.")
+    if _NUMERO_FINANCEIRO.search(texto) and not (
+            peca.get("fonte_oficial") and peca.get("data_fonte") and peca.get("premissas")):
+        bloqueios.append("Número financeiro sem fonte oficial vigente, data e premissas registradas.")
+    if _COPIA.search(texto) or peca.get("referencia_copiada"):
+        bloqueios.append("Referência de terceiro não pode ser copiada; usar só o princípio.")
+    if _DEPOIMENTO.search(texto):
+        bloqueios.append("Família ou personagem nunca aparece como cliente, depoimento ou entrega real.")
+    cta = str(peca.get("cta", "")).strip()
+    if cta and (not re.fullmatch(r"[A-Z0-9]{2,20}", cta)):
+        bloqueios.append("CTA deve ser uma palavra-chave única, sem acento e sem espaço.")
+    legenda = str((peca.get("copy") or {}).get("legenda") or peca.get("legenda", ""))
+    if cta and legenda and cta not in legenda.upper():
+        alertas.append("Palavra-chave do CTA ainda não aparece na legenda.")
+    ativos_estado = ativos_estado or []
+    por_id = {a.get("id"): a for a in ativos_estado if isinstance(a, dict)}
+    for ativo_id in peca.get("ativos_vinculados", []) or []:
+        ativo = por_id.get(ativo_id)
+        if not ativo:
+            bloqueios.append("Ativo vinculado não sincronizado no armazenamento privado.")
+        elif not ativo.get("direitos_confirmados"):
+            bloqueios.append("Imagem sem direitos de uso confirmados bloqueia aprovação e exportação.")
+        elif ativo.get("categoria") == "andre-3d" and not peca.get("avatar_identificado"):
+            bloqueios.append("Avatar 3D precisa ser identificado como avatar quando público.")
+    if peca.get("faceless") and not peca.get("voz_licenciada"):
+        bloqueios.append("Faceless exige voz própria ou licenciada registrada.")
+    if peca.get("gasto_solicitado") and not peca.get("gasto_autorizado"):
+        bloqueios.append("Gasto sem autorização expressa do Andre.")
+    score = 0
+    score += 25 if len(str(peca.get("titulo", ""))) >= 18 else 10
+    score += 20 if peca.get("paginas") or peca.get("roteiro") else 0
+    score += 20 if legenda else 0
+    score += 15 if cta else 0
+    score += 20 if (peca.get("pos_post") or {}).get("perguntas") else 0
+    if _GENERICO.search(str(peca.get("titulo", "")).strip()):
+        score = max(0, score - 25)
+        alertas.append("Gancho genérico. Trocar por dor, critério ou cena concreta de São Paulo.")
+    return {"bloqueios": bloqueios, "alertas": alertas,
+            "score_editorial": score, "score_tipo": "heurística, não previsão de alcance",
+            "aprovavel": not bloqueios}
+
+
+def peca_p2_001():
+    """Peça de validação do estúdio: educativa, sem número, imóvel ou promessa."""
+    paginas = [
+        {"titulo": "Comprar um apê começa antes da visita",
+         "texto": "Antes do decorado, existe uma conta. É ela que decide o que cabe na sua vida."},
+        {"titulo": "Primeiro, a sua renda",
+         "texto": "Some o que entra todo mês e o que já sai. O apê certo respeita esse limite, não o contrário."},
+        {"titulo": "Depois, o que você já tem",
+         "texto": "FGTS, reserva e documentos em ordem encurtam o caminho e evitam surpresa na análise."},
+        {"titulo": "Região também é conta",
+         "texto": "Trabalho, escola, transporte e família pesam todo dia. São Paulo inteira entra na escolha."},
+        {"titulo": "Visita com critério",
+         "texto": "Com renda, reserva e região claros, a visita vira conferência. Não vira impulso."},
+        {"titulo": "Quer montar essa conta comigo?",
+         "texto": "Comente SIMULAR que eu te mostro o passo a passo, sem promessa e sem letra miúda."},
+    ]
+    legenda = ("Comprar um apê começa antes da visita. Renda, reserva, documentos e região "
+               "decidem o que cabe na sua vida. Comente SIMULAR que eu te mostro a conta, "
+               "passo a passo e sem promessa.")
+    return {
+        "id": "p2-001", "titulo": "Comprar um apê começa antes da visita",
+        "origem": "validacao-p2", "formato": "Carrossel", "data": "", "cta": "SIMULAR",
+        "ativo": "", "direcao": "Tipografia editorial grande, cor livre por página, peça limpa sem assinatura.",
+        "legenda": legenda, "status": "rascunho", "teste": False, "validacao": True,
+        "aprovado_por": "", "aprovado_em": "", "aprovacao_hash": "", "versao": 1,
+        "exportavel": False,
+        "briefing": {"objetivo": "Validar o estúdio de ponta a ponta com peça educativa postável.",
+                     "publico": "Quem paga aluguel em São Paulo e pensa no primeiro apê.",
+                     "dor": "Medo de visitar decorado sem saber se a conta fecha."},
+        "estrategia": {"serie": "Entra. Eu te mostro a conta", "pilar": "Educação",
+                       "etapa": "Atração", "metrica": "Conversas qualificadas pela palavra SIMULAR"},
+        "referencias": ["Princípio de capa com dor concreta e CTA único; sem copiar arte de terceiro."],
+        "roteiro": "\n".join(f"Página {i+1}: {p['titulo']} — {p['texto']}" for i, p in enumerate(paginas)),
+        "paginas": paginas, "ativos_vinculados": [],
+        "arte": {"resolucao": "1080x1350", "cor_fundo": "#202722",
+                 "cor_texto": "#F4F4F1", "cor_destaque": "#E7B746"},
+        "copy": {"legenda": legenda,
+                 "hashtags": ["#primeiroape", "#saopaulo", "#minhacasaminhavida"],
+                 "comentario_fixado": "Comente SIMULAR e eu te chamo com o passo a passo da conta."},
+        "pos_post": {"material": "Checklist da conta antes da visita: renda, reserva, documentos e região.",
+                     "perguntas": ["Qual é a renda mensal da família?",
+                                   "Você tem FGTS ou alguma reserva guardada?",
+                                   "Em qual região de São Paulo você quer morar?"],
+                     "resposta_rapida": "Oi! Vi seu SIMULAR. Posso te fazer três perguntas rápidas para montar a conta?"},
+        "fonte_oficial": "", "data_fonte": "", "premissas": "", "historico": [],
+    }
+
+
+def gerar_miniatura_webp(imagem_bytes):
+    """Valida imagem e gera WebP de até 480px. Original não é persistido."""
+    if not imagem_bytes or len(imagem_bytes) > MAX_UPLOAD_BYTES:
+        raise ValueError("Arquivo de imagem inválido ou acima do limite.")
+    cabecalho = imagem_bytes[:12]
+    if not (cabecalho.startswith(b"\x89PNG") or cabecalho.startswith(b"\xff\xd8")
+            or (cabecalho[:4] == b"RIFF" and cabecalho[8:12] == b"WEBP")):
+        raise ValueError("Formato aceito: PNG, JPEG ou WebP.")
+    try:
+        from PIL import Image
+    except ImportError as exc:
+        raise ValueError("Pillow indisponível para gerar miniatura.") from exc
+    import io
+    try:
+        with Image.open(io.BytesIO(imagem_bytes)) as img:
+            img.verify()
+        with Image.open(io.BytesIO(imagem_bytes)) as img:
+            img = img.convert("RGB")
+            img.thumbnail((480, 480))
+            saida = io.BytesIO()
+            img.save(saida, "WEBP", quality=80, method=6)
+            largura, altura = img.size
+    except Exception as exc:
+        raise ValueError("Imagem corrompida ou não reconhecida.") from exc
+    miniatura = saida.getvalue()
+    if len(miniatura) > MAX_MINIATURA_BYTES:
+        raise ValueError("Miniatura gerada acima do limite privado.")
+    return miniatura, largura, altura
+
+
+def _quebrar_texto(texto, limite=24):
+    linhas, atual = [], ""
+    for palavra in str(texto).split():
+        if len(atual) + len(palavra) + 1 > limite and atual:
+            linhas.append(atual); atual = palavra
+        else:
+            atual = (atual + " " + palavra).strip()
+    if atual:
+        linhas.append(atual)
+    return linhas[:8]
+
+
+def arte_pagina_svg(peca, indice):
+    """Arte determinística 1080x1350 a partir dos dados salvos da peça."""
+    from xml.sax.saxutils import escape as xesc
+    paginas = peca.get("paginas") or [{"titulo": peca.get("titulo", ""), "texto": peca.get("legenda", "")}]
+    if not 0 <= indice < len(paginas):
+        raise IndexError("Página de arte não encontrada.")
+    pagina = paginas[indice]
+    arte = peca.get("arte") or {}
+    fundo = arte.get("cor_fundo", "#202722"); texto_cor = arte.get("cor_texto", "#F4F4F1")
+    destaque = arte.get("cor_destaque", "#E7B746")
+    for cor in (fundo, texto_cor, destaque):
+        if not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(cor)):
+            raise ValueError("Cor da arte inválida.")
+    titulo_linhas = _quebrar_texto(pagina.get("titulo", ""), 18)
+    texto_linhas = _quebrar_texto(pagina.get("texto", ""), 34)
+    partes = [f"<svg xmlns='http://www.w3.org/2000/svg' width='1080' height='1350' viewBox='0 0 1080 1350'>",
+              f"<rect width='1080' height='1350' fill='{fundo}'/>",
+              f"<rect x='72' y='72' width='120' height='14' fill='{destaque}'/>"]
+    y = 300
+    for linha in titulo_linhas:
+        partes.append(f"<text x='72' y='{y}' font-family='Arial Narrow, Arial' font-size='96' "
+                      f"font-weight='800' fill='{texto_cor}'>{xesc(linha)}</text>")
+        y += 104
+    y += 40
+    for linha in texto_linhas:
+        partes.append(f"<text x='72' y='{y}' font-family='Arial' font-size='44' "
+                      f"fill='{texto_cor}'>{xesc(linha)}</text>")
+        y += 58
+    if indice == len(paginas) - 1 and peca.get("cta"):
+        partes.append(f"<rect x='72' y='1080' width='560' height='110' rx='55' fill='{destaque}'/>")
+        partes.append(f"<text x='352' y='1152' text-anchor='middle' font-family='Arial' "
+                      f"font-size='48' font-weight='800' fill='#202722'>COMENTE {xesc(str(peca['cta']))}</text>")
+    partes.append(f"<text x='1008' y='1278' text-anchor='end' font-family='Arial' font-size='34' "
+                  f"fill='{destaque}'>{indice + 1}/{len(paginas)}</text></svg>")
+    return "".join(partes).encode()
 
 
 def carregar_base():
@@ -472,7 +774,7 @@ class App(BaseHTTPRequestHandler):
     def reply(self, data, status=200, mime="application/json", extra=None):
         body = data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False).encode()
         self.send_response(status)
-        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Type", mime if mime.startswith("image/") else mime + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -580,6 +882,33 @@ class App(BaseHTTPRequestHandler):
                    f"<text x='64' y='690' font-family='Arial' font-size='25' fill='#F7F7F4'>Miniatura autenticada</text>"
                    f"<text x='64' y='728' font-family='Arial' font-size='21' fill='#CBD5E1'>Original privado ainda não sincronizado</text></svg>")
             return self.reply(svg.encode(), 200, "image/svg+xml")
+        m = re.fullmatch(r"/api/pecas/([A-Za-z0-9_-]+)/arte/(\d+)\.svg", path)
+        if m:
+            if not self._auth():
+                return self.reply({"error": "Faça login."}, 401)
+            st = status_persistencia()
+            if not st["ok"]:
+                return self.reply({"error": st["aviso"]}, 503)
+            estado = normalizar_estado(banco().get("estado", estado_padrao()))
+            peca = next((x for x in estado["pecas"] if x["id"] == m.group(1)), None)
+            if not peca:
+                return self.reply({"error": "Peça não encontrada."}, 404)
+            try:
+                return self.reply(arte_pagina_svg(peca, int(m.group(2))), 200, "image/svg+xml")
+            except IndexError:
+                return self.reply({"error": "Página de arte não encontrada."}, 404)
+        m = re.fullmatch(r"/api/ativos/([A-Za-z0-9_-]+)/miniatura\.webp", path)
+        if m:
+            if not self._auth():
+                return self.reply({"error": "Faça login."}, 401)
+            st = status_persistencia()
+            if not st["ok"]:
+                return self.reply({"error": st["aviso"]}, 503)
+            ativo = banco().obter_ativo(m.group(1))
+            if not ativo:
+                return self.reply({"error": "Ativo não sincronizado."}, 404)
+            return self.reply(ativo[1], 200, "image/webp",
+                              {"Content-Disposition": "inline"})
         if path == "/api/state":
             if not self._auth():
                 return self.reply({"error": "Faça login."}, 401)
@@ -603,7 +932,7 @@ class App(BaseHTTPRequestHandler):
             return self.reply({"error": "Content-Type inválido."}, 403)
         try:
             n = int(self.headers.get("Content-Length", "0"))
-            if not 0 < n < 1_000_000:
+            if not 0 < n < 12_000_000:
                 raise ValueError("Tamanho inválido.")
             d = json.loads(self.rfile.read(n))
         except (ValueError, TypeError):
@@ -632,10 +961,92 @@ class App(BaseHTTPRequestHandler):
                     "direcao": str(d.get("direcao", ""))[:2000],
                     "legenda": str(d.get("legenda", ""))[:2000],
                     "status": "rascunho", "teste": bool(d.get("teste", False)),
-                    "aprovado_por": "", "aprovado_em": "", "aprovacao_hash": "", "versao": 1, "exportavel": False}
+                    "aprovado_por": "", "aprovado_em": "", "aprovacao_hash": "", "versao": 1, "exportavel": False,
+                    "validacao": bool(d.get("validacao", False)),
+                    "briefing": d.get("briefing") if isinstance(d.get("briefing"), dict) else {},
+                    "estrategia": d.get("estrategia") if isinstance(d.get("estrategia"), dict) else {},
+                    "referencias": d.get("referencias") if isinstance(d.get("referencias"), list) else [],
+                    "roteiro": str(d.get("roteiro", ""))[:8000],
+                    "paginas": d.get("paginas") if isinstance(d.get("paginas"), list) else [],
+                    "ativos_vinculados": d.get("ativos_vinculados") if isinstance(d.get("ativos_vinculados"), list) else [],
+                    "arte": d.get("arte") if isinstance(d.get("arte"), dict) else {"resolucao": "1080x1350", "cor_fundo": "#202722", "cor_texto": "#F4F4F1", "cor_destaque": "#E7B746"},
+                    "copy": d.get("copy") if isinstance(d.get("copy"), dict) else {"legenda": str(d.get("legenda", ""))[:2000], "hashtags": [], "comentario_fixado": ""},
+                    "pos_post": d.get("pos_post") if isinstance(d.get("pos_post"), dict) else {"material": "", "perguntas": [], "resposta_rapida": ""},
+                    "fonte_oficial": str(d.get("fonte_oficial", ""))[:500],
+                    "data_fonte": str(d.get("data_fonte", ""))[:10],
+                    "premissas": str(d.get("premissas", ""))[:1000],
+                    "faceless": bool(d.get("faceless", False)),
+                    "voz_licenciada": bool(d.get("voz_licenciada", False)),
+                    "avatar_identificado": bool(d.get("avatar_identificado", False)),
+                    "historico": []}
             if not peca["titulo"]:
                 return self.reply({"error": "Título obrigatório."}, 400)
             estado["pecas"].append(peca)
+        elif path == "/api/estudio/p2-001":
+            if not any(x["id"] == "p2-001" for x in estado["pecas"]):
+                estado["pecas"].append(peca_p2_001())
+        elif path == "/api/ativos":
+            if len(estado.get("ativos", [])) >= MAX_ATIVOS:
+                return self.reply({"error": "Limite de ativos privados atingido; banco não é depósito indiscriminado."}, 400)
+            try:
+                bruto = base64.b64decode(str(d.get("imagem_base64", "")), validate=True)
+                miniatura, largura, altura = gerar_miniatura_webp(bruto)
+            except (ValueError, TypeError) as exc:
+                return self.reply({"error": str(exc)}, 400)
+            ativo_id = "ativo-" + hashlib.sha256(bruto).hexdigest()[:12]
+            metadados = {"id": ativo_id, "nome": str(d.get("nome", "ativo"))[:160],
+                         "categoria": str(d.get("categoria", "autorizado"))[:60],
+                         "origem": str(d.get("origem", ""))[:200],
+                         "direitos_confirmados": bool(d.get("direitos_confirmados", False)),
+                         "original_sha256": hashlib.sha256(bruto).hexdigest(),
+                         "miniatura_largura": largura, "miniatura_altura": altura,
+                         "miniatura_bytes": len(miniatura),
+                         "sincronizado_em": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+            banco().salvar_ativo(ativo_id, metadados, miniatura)
+            estado["ativos"] = [a for a in estado.get("ativos", []) if a.get("id") != ativo_id] + [metadados]
+        elif path == "/api/pecas/atualizar":
+            peca = next((x for x in estado["pecas"] if x["id"] == d.get("id")), None)
+            if not peca:
+                return self.reply({"error": "Peça não encontrada."}, 404)
+            campos = d.get("campos") if isinstance(d.get("campos"), dict) else {}
+            permitidos = {"titulo", "formato", "data", "cta", "ativo", "direcao", "legenda",
+                          "briefing", "estrategia", "referencias", "roteiro", "paginas",
+                          "ativos_vinculados", "arte", "copy", "pos_post", "fonte_oficial",
+                          "data_fonte", "premissas", "faceless", "voz_licenciada",
+                          "avatar_identificado"}
+            substancial = {"titulo", "cta", "legenda", "roteiro", "paginas", "arte", "copy",
+                           "ativos_vinculados"}
+            mudou_substancial = any(k in campos and campos[k] != peca.get(k) for k in substancial)
+            snapshot = {k: peca.get(k) for k in permitidos | {"versao", "status"}}
+            peca.setdefault("historico", []).append(snapshot)
+            for k, v in campos.items():
+                if k in permitidos:
+                    peca[k] = v
+            if isinstance(peca.get("cta"), str):
+                peca["cta"] = peca["cta"].strip().upper()[:30]
+            peca["versao"] = int(peca.get("versao", 1)) + 1
+            if mudou_substancial:
+                peca["status"] = "rascunho"
+                peca["aprovado_por"] = ""; peca["aprovado_em"] = ""; peca["aprovacao_hash"] = ""
+                peca["exportavel"] = False
+        elif path == "/api/pecas/restaurar-versao":
+            peca = next((x for x in estado["pecas"] if x["id"] == d.get("id")), None)
+            if not peca:
+                return self.reply({"error": "Peça não encontrada."}, 404)
+            alvo = next((h for h in peca.get("historico", [])
+                         if h.get("versao") == d.get("versao")), None)
+            if not alvo:
+                return self.reply({"error": "Versão não encontrada no histórico."}, 404)
+            snapshot = {k: peca.get(k) for k in alvo}
+            snapshot["versao"] = peca.get("versao", 1)
+            for k, v in alvo.items():
+                if k not in {"versao", "status"}:
+                    peca[k] = v
+            peca.setdefault("historico", []).append(snapshot)
+            peca["versao"] = int(peca.get("versao", 1)) + 1
+            peca["status"] = "rascunho"
+            peca["aprovado_por"] = ""; peca["aprovado_em"] = ""; peca["aprovacao_hash"] = ""
+            peca["exportavel"] = False
         elif path == "/api/pecas/status":
             peca = next((p for p in estado["pecas"] if p["id"] == d.get("id")), None)
             if not peca:
@@ -643,11 +1054,20 @@ class App(BaseHTTPRequestHandler):
             novo = str(d.get("status", ""))
             if novo not in {"rascunho", "aprovada", "agendada", "publicada", "arquivada"}:
                 return self.reply({"error": "Status inválido."}, 400)
+            if novo == "aprovada":
+                avaliacao = avaliar_compliance(peca, estado.get("ativos", []))
+                if avaliacao["bloqueios"]:
+                    return self.reply({"error": "Compliance bloqueou a aprovação.",
+                                       "bloqueios": avaliacao["bloqueios"]}, 422)
+            if novo in {"agendada", "publicada"} and peca.get("status") != "aprovada":
+                return self.reply({"error": "Agendar ou registrar publicação exige peça aprovada antes."}, 422)
+            if novo == "publicada" and not d.get("publicado_manual"):
+                return self.reply({"error": "Publicação é manual pelo Andre; confirme publicado_manual."}, 422)
             peca["status"] = novo  # publicar aqui só registra; nada sai da plataforma
             if novo == "aprovada":
                 peca["aprovado_por"] = email_da_sessao(self._token())
                 peca["aprovado_em"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-                canonico = json.dumps({k: peca.get(k, "") for k in ("id", "titulo", "formato", "data", "cta", "ativo", "legenda", "direcao", "versao")}, ensure_ascii=False, sort_keys=True)
+                canonico = json.dumps({k: peca.get(k, "") for k in ("id", "titulo", "formato", "data", "cta", "ativo", "legenda", "direcao", "versao", "paginas", "roteiro", "arte", "copy", "pos_post", "ativos_vinculados")}, ensure_ascii=False, sort_keys=True)
                 peca["aprovacao_hash"] = hashlib.sha256(canonico.encode()).hexdigest()
                 peca["teste"] = False
             elif novo == "rascunho":
@@ -659,7 +1079,13 @@ class App(BaseHTTPRequestHandler):
                 return self.reply({"error": "Peça não encontrada."}, 404)
             if peca.get("status") != "aprovada" or not peca.get("aprovado_por") or not peca.get("aprovacao_hash"):
                 return self.reply({"error": "Exportação bloqueada: só peça aprovada pelo Andre pode ser exportada."}, 403)
-            pacote = {k: peca.get(k, "") for k in ("id", "titulo", "formato", "data", "cta", "ativo", "legenda", "direcao", "status", "aprovado_por", "aprovado_em", "aprovacao_hash", "versao")}
+            avaliacao = avaliar_compliance(peca, estado.get("ativos", []))
+            if avaliacao["bloqueios"]:
+                return self.reply({"error": "Compliance bloqueou a exportação.",
+                                   "bloqueios": avaliacao["bloqueios"]}, 422)
+            pacote = {k: peca.get(k, "") for k in ("id", "titulo", "formato", "data", "cta", "ativo", "legenda", "direcao", "status", "aprovado_por", "aprovado_em", "aprovacao_hash", "versao", "briefing", "estrategia", "referencias", "roteiro", "paginas", "ativos_vinculados", "arte", "copy", "pos_post")}
+            pacote["arte_svg"] = [arte_pagina_svg(peca, i).decode()
+                                  for i in range(len(peca.get("paginas") or [1]))]
             return self.reply({"ok": True, "pacote": pacote,
                                "regra": "Exportar só peça aprovada pelo Andre. Nada foi publicado."})
         elif path == "/api/conversas":

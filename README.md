@@ -21,7 +21,7 @@ ou código:
 - `EMAILS_AUTORIZADOS`: Gmail autorizado; mais de um separado por vírgula.
 - `PUBLIC_HOST`: `plataforma.andrefernandescorretor.com.br`
 - `AMBIENTE`: `producao`
-- `DATABASE_URL`: obrigatória em produção, Internal Database URL do Postgres do Render.
+- `DATABASE_URL`: obrigatória em produção, URL do Postgres (Neon Free em produção).
 
 No Google Cloud, criar projeto, tela de consentimento OAuth e credencial de
 aplicativo da Web com o redirect acima. Client ID e secret vão direto no
@@ -48,7 +48,7 @@ python3 -m unittest discover -s tests -v
 - `/healthz` só retorna `persistencia: postgres` após conectar e confirmar
   schema. Sem banco: HTTP 503, `persistencia: indisponivel` e
   `infraestrutura_pendente: true`.
-- Schema idempotente versão 2: `estado`, `schema_migrations`, `audit_logs`.
+- Schema idempotente versão 3: `estado`, `schema_migrations`, `audit_logs`, `ativos` (miniatura WebP privada + metadados).
 - SQLite é somente desenvolvimento/teste local fora de produção.
 - Aprovação registra e-mail autorizado, data, versão e hash do conteúdo.
   Exportação só libera peça aprovada com autoria e hash.
@@ -59,19 +59,45 @@ python tools/backup_estado.py exportar backup-privado.json
 python tools/backup_estado.py restaurar backup-privado.json --confirmar-restauracao
 ```
 
-Arquivo de backup fica fora do Git e de chat. Para prova final, usar também
-backup gerenciado/pg_dump do Render em ambiente autorizado e restaurar em
-banco de teste. Criar peça de teste marcada, redeployar, recuperar a peça,
-conferir miniatura autenticada e remover o teste só depois da prova.
+Arquivo de backup fica fora do Git e de chat.
+
+## P0.1 backup isolado e ativos
+
+- Backup v2 com checksum SHA-256: estado, metadados dos ativos e miniaturas
+  WebP em base64 (arquivo privado). Checksum adulterado recusa restauração.
+- Prova isolada sem tocar produção (produção só é lida):
+  `python tools/backup_estado.py provar-isolado`
+- Ativo autorizado: miniatura WebP de até 480px no Postgres privado, rota
+  autenticada `/api/ativos/<id>/miniatura.webp`, anônimo recebe 401.
+  Original nunca entra no repositório público nem no banco. Limite de 20
+  ativos; banco não é depósito indiscriminado.
+- Sincronizar um ativo no ambiente seguro:
+  `python tools/sincronizar_ativo.py foto.png --nome "..." --categoria familia-exata --direitos-confirmados`
+  ou pelo formulário em Imagens, já logado.
+
+## P1 experiência
+
+Design carvão `#202722`, papel `#F4F4F1`, branco, sálvia `#E2E7D9`, âmbar
+`#E7B746`; Inter/Geist operacional, Anton/Barlow Condensed editorial; sidebar
+232px recolhível, navegação inferior no celular, foco visível, estados de
+carregando/vazio/erro. Hoje mostra a prioridade da primeira peça completa e
+métricas com travessão quando não há medição. Biblioteca busca/filtra/pagina
+a Bíblia 720. Calendário é planejamento, nunca aprovação.
+
+## P2 estúdio e compliance
+
+Fluxo persistido: briefing, estratégia, referências, roteiro/páginas, ativos
+vinculados, arte determinística SVG 1080x1350 por página, copy, pós-post,
+compliance bloqueante no backend, versionamento com histórico e restauração,
+aprovação com autoria/data/hash e exportação só de peça aprovada.
+Peça de validação P2-001: carrossel de 6 páginas "Comprar um apê começa antes
+da visita", CTA SIMULAR, sem número financeiro, imóvel ou promessa; nasce em
+rascunho com exportação bloqueada. Botão em Hoje/Criar carrega a peça.
 
 ## Interface P1
 
 Dez áreas: Hoje, Criar, Calendário, Biblioteca, Imagens, Conversas,
-Agência 360, Resultados, Marca e Compliance. Hoje é mesa de vendas sem
-métrica inventada. Calendário é seleção estratégica de 90 dias; Biblioteca
-é estoque pesquisável com Bíblia 720 paginada. Galeria usa miniatura SVG
-gerada por rota autenticada, honesta sobre original privado ainda não
-sincronizado; nenhum original entra no repositório público.
+Agência 360, Resultados, Marca e Compliance.
 
 ## Conteúdo
 

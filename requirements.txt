@@ -1,3 +1,4 @@
-# App usa só a biblioteca padrão do Python.
 # psycopg (gratuito) só é importado quando DATABASE_URL existe (Postgres).
+# Pillow (gratuito) gera miniatura WebP de ativo autorizado.
 psycopg[binary]>=3.1
+Pillow>=10
