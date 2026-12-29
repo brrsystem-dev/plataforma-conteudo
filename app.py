@@ -74,7 +74,7 @@ MIGRACOES = [
     (2, "auditoria e versao de schema"),
     (3, "ativos privados com miniatura webp e metadados"),
 ]
-MAX_ATIVOS = 94
+MAX_ATIVOS = 120
 MAX_MINIATURA_BYTES = 120_000
 MAX_MINIATURAS_TOTAL_BYTES = 12_000_000
 MAX_UPLOAD_BYTES = 8_000_000
@@ -696,7 +696,7 @@ def sincronizar_ativo(banco_obj, estado, item):
     uso = banco_obj.uso_miniaturas()
     bytes_antigos = int((existentes.get(ativo_id) or {}).get("miniatura_bytes") or 0)
     if ativo_id not in existentes and len(existentes) >= MAX_ATIVOS:
-        raise ValueError("Limite de 94 miniaturas privadas atingido.")
+        raise ValueError("Limite de 120 miniaturas privadas atingido.")
     if uso["miniaturas_bytes"] - bytes_antigos + len(miniatura) > MAX_MINIATURAS_TOTAL_BYTES:
         raise ValueError("Limite seguro de miniaturas no Neon atingido.")
     metadados = {
