@@ -140,7 +140,9 @@ async function desempacotar(f) {
   const n = new DataView(await f.slice(0,4).arrayBuffer()).getUint32(0);
   if (n > 12000000 || n+4 > f.size) throw Error();
   const {versao,projeto:p,perfil,tamanho,tipo} = JSON.parse(await f.slice(4,4+n).text());
-  if (versao !== 1 || tamanho !== f.size-4-n || (tamanho && !/^video\/[a-z0-9.+-]+$/i.test(tipo))) throw Error();
+  // File.type pode ser vazio. A restauração ainda exige vídeo decodificável em conferirMidia.
+  if (versao !== 1 || tamanho !== f.size-4-n || typeof tipo !== "string" ||
+      (tamanho && tipo !== "" && !/^video\/[a-z0-9.+-]+$/i.test(tipo))) throw Error();
   if (!p || !Array.isArray(p.legendas) || !Array.isArray(p.cortes) || p.legendas.length>500 ||
       p.cortes.length>500 || typeof p.titulo !== "string" || p.titulo.length>45 ||
       typeof p.numero !== "string" || p.numero.length>8 || !["topo","base"].includes(p.posicao) ||

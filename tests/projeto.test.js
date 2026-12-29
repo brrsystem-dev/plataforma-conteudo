@@ -65,3 +65,12 @@ test("preparo exige aprovação individual e revisão, sem efeito sobre calendá
   assert.equal(validarPreparo(p,d),"");
   assert.equal(validarPreparo(p,d),"");
 });
+
+test("cópia sem MIME conserva os bytes e continua recusando tipo não audiovisual", async () => {
+  const projeto = {legendas:[],cortes:[],titulo:"Visita",numero:"",posicao:"base",estilo:"forte",zoom:1};
+  const original = new Blob([new Uint8Array([26,69,223,163])]);
+  const {video} = await desempacotar(empacotar(projeto,null,original));
+  assert.equal(video.type,"");
+  assert.deepEqual(await video.arrayBuffer(),await original.arrayBuffer());
+  await assert.rejects(desempacotar(empacotar(projeto,null,new Blob([original],{type:"text/plain"}))));
+});

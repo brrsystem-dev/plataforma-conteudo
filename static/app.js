@@ -464,18 +464,19 @@ function renderImagens() {
   const porArquivo = new Map(sincronizados.filter(a => a.arquivo).map(a => [a.arquivo, a]));
   const cats = [...new Set(g.map(x => x.categoria))];
   const limites = D.limites_ativos || {};
+  const capacidade = Number(limites.limite_ativos) || 95;
   const mb = n => `${(Number(n || 0) / 1000000).toFixed(2).replace(".", ",")} MB`;
   $("[data-painel=imagens]").innerHTML = `
   <p class="eyebrow">Ativos autorizados</p><h2>Imagens</h2>
   <p>94 referências catalogadas: 45 família exata, 29 posições do Andre incluindo
   1 capa, 12 Andre 3D e 8 rosto real. Miniatura real sincronizada substitui o
   placeholder do mesmo arquivo. Original nunca entra no repositório nem no banco.</p>
-  <section class="card"><h3>Miniaturas reais sincronizadas (${sincronizados.length}/94)</h3>
+  <section class="card"><h3>Miniaturas reais sincronizadas (${sincronizados.length}/${capacidade})</h3>
     <p>WebP privado de até 480px, servido só com login pela rota conhecida
     <code>/api/ativos/&lt;id&gt;/miniatura.webp</code>. Anônimo recebe 401.
     Uso atual: ${mb(limites.miniaturas_bytes)} de ${mb(limites.limite_bytes || 12000000)}
     no limite seguro do Neon Free.</p>
-    <progress class="progresso" max="94" value="${sincronizados.length}"
+    <progress class="progresso" max="${capacidade}" value="${sincronizados.length}"
       aria-label="Progresso da galeria sincronizada"></progress>
     <div class="grade">${sincronizados.map(a => `<article class="card">
       <img class="miniatura" loading="lazy" src="/api/ativos/${esc(a.id)}/miniatura.webp"

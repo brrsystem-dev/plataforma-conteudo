@@ -92,6 +92,41 @@ def testar(pw, pasta, porta):
     p.click("[data-aba=local]")
     verificar()
     print("Cópia inválida rejeitada, limpeza e restauração OK", flush=True)
+    # Os mesmos bytes WebM podem chegar em File sem tipo informado pelo dispositivo.
+    p.set_input_files("#fonte-video", pasta/"original.webm")
+    p.eval_on_selector("#fonte-video", """input => {
+        const dados = new DataTransfer();
+        dados.items.add(new File([input.files[0]], "original.webm"));
+        input.files = dados.files;
+        input.dispatchEvent(new Event("change", {bubbles:true}));
+    }""")
+    assert p.eval_on_selector("#fonte-video", "input => input.files[0].type") == ""
+    p.wait_for_selector("#tocar:enabled")
+    duracao = p.eval_on_selector("#original", "v => v.duration")
+    p.fill("#titulo-video", "Sem MIME")
+    salvo()
+    p.click("#armazenamento summary")
+    with p.expect_download() as arq:
+        p.click("#backup-local")
+    portatil = pasta/"sem-tipo.andre"
+    arq.value.save_as(portatil)
+    p.fill("#titulo-video", "Preservar")
+    salvo()
+    bruto = portatil.read_bytes()
+    inicio = 4 + int.from_bytes(bruto[:4], "big")
+    corrompida = pasta/"corrompida.andre"
+    corrompida.write_bytes(bruto[:inicio] + bytes(len(bruto)-inicio))
+    p.set_input_files("#restaurar-local", corrompida)
+    expect(p.locator("#salvo-local")).to_contain_text("Falha")
+    assert p.input_value("#titulo-video") == "Preservar"
+    with p.expect_navigation():
+        p.set_input_files("#restaurar-local", portatil)
+    p.click("[data-aba=local]")
+    p.wait_for_selector("#tocar:enabled")
+    assert p.input_value("#titulo-video") == "Sem MIME"
+    assert p.eval_on_selector("#original", "v => v.duration") == duracao
+    assert "Bairro" in p.inner_text("#analise")
+    print("WebM sem MIME restaurado, mídia corrompida recusada", flush=True)
     assert not envios
     p.click("[data-aba=criar]")
     p.fill("#form-peca [name=titulo]", "Cobertura")
