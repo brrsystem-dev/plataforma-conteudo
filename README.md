@@ -209,3 +209,101 @@ Agência 360, Resultados, Marca e Compliance.
 - Prova mobile da Oficina em `../auditoria-visual-oficina/` (rodada 1) e
   `../auditoria-visual-oficina-r2/` (rodada 2): Oficina e Criar/templates em
   360/390/430, sem rolagem horizontal; 70 testes locais OK.
+
+## Rodada 3 Codex (1e46d73) integrada localmente
+
+- Auditoria independente do Codex sobre `1a64861` (head local integrado),
+  correções em `1e46d73`, mescladas localmente em 3 vias sem conflito:
+  `app.py`, `static/app.js`, `tests/test_correcoes_fechamento.py` e novo
+  `tools/auditoria_rodada3.py` (auditoria funcional Chromium/Playwright,
+  fora da suíte unitária).
+- Exportação: removida a segunda barreira que recusava o botão Exportar
+  recém-desabilitado pela própria proteção de clique duplicado; exportar
+  volta a gerar um POST e um download, com proteção enquanto pendente.
+- Concorrência: `App._escrita` (Lock) serializa leitura/alteração/gravação
+  do estado entre threads HTTP do mesmo processo; chave repetida devolve
+  `duplicado_evitado` e chaves distintas não se sobrescrevem. Não coordena
+  réplicas/processos múltiplos.
+- Galeria retomável reforçada: servidor prevalece sobre checkpoint antigo;
+  só pula arquivo idêntico (SHA-256 do original confere com
+  `original_sha256` salvo); mesmo nome com conteúdo diferente vira erro de
+  conflito sem sobrescrever; nomes distintos até 180 caracteres sem
+  diferenciar maiúsculas; par inteiro inválido devolve diagnóstico por
+  arquivo (HTTP 400 estruturado tratado no cliente); `retomada: true`
+  bloqueia sobrescrita no servidor.
+- Marca d'água @Afernandescorretor em faixa de assinatura (y 1180–1250)
+  nos 10 modelos, sem camada de foto/rosto; CRECI ausente por padrão e só
+  por comando explícito. Calendário segue não aprovado, sem agendador.
+- Testes locais: **73 OK** (70 + 3 novos: concorrência, retomada sem
+  sobrescrita, assinatura/arte dos 10 modelos). O Codex reportou 97
+  aprovados/98 descobertos/1 ignorado porque o repositório tem 3 módulos
+  de teste que não estão neste pacote local (`test_groq_mock` 3,
+  `test_plataforma` 13, `test_travas` 9 = 25; 73 + 25 = 98, com 1 skip da
+  skill fora do pacote). Sem push/deploy/gasto/publicação.
+
+## Rodada 4 Codex PR #2 (28fa446) integrada localmente
+
+- Branch `engenharia/andre-r4-local` sobre main `6a1a32e`, merge de 3 vias
+  sem conflito (pacote local idêntico à base nos 7 arquivos modificados).
+  Novos: `static/local.js`, `tests/local.test.js`, `docs/RODADA-4.md`,
+  `tools/auditoria_rodada4.py`. A captura binária
+  `evidencias/video-r4-mobile.png` do PR não entrou no pacote de deploy;
+  prova visual local em `../auditoria-visual-video-perfil-r4/`.
+- Aba **Vídeo e perfil** 100% no navegador: detecção de silêncios com
+  aceitar/recusar/restaurar, legendas PT editáveis (texto/tempos/estilo/
+  posição), título/número/assinatura em faixas fora da imagem mesmo com
+  zoom, exportação local vertical 540×960 em tempo real. Sem upload,
+  sem CRECI automático, marca d'água fora do quadro do vídeo.
+- Perfil importado CSV/JSON permanece no aparelho; médias excluem
+  ausentes e preservam zeros; interpretações separadas dos dados, sem
+  previsão de resultados.
+- Memória de marca persistente ganha pilares, proibições e exemplos
+  bons/ruins, com verificação na geração e revisão da Oficina.
+- Testes locais: **76 Python OK** (73 + 3) e **8 JavaScript OK**
+  (`node --test tests/local.test.js`); `node --check` app/local e
+  `py_compile` OK. Codex reportou 100 aprovados/101/1 ignorado
+  (76 + 25 módulos só do repositório = 101).
+- Screenshots Vídeo e perfil 360/390/430 sem rolagem horizontal em
+  `../auditoria-visual-video-perfil-r4/` (fixture com estado real de
+  servidor local SQLite; não substitui prova logada em produção).
+- Limites: MP4 H.264/AAC indisponível no teste do Codex (VP9/Opus pode
+  não abrir em alguns aparelhos), exportação em tempo real com aba ativa,
+  legendas manuais sem transcrição, vídeo/perfil não persistem após
+  recarregar, sem teste em celular físico/Safari/Firefox/Neon/OAuth real.
+  Calendário não aprovado. Sem push/deploy/gasto/publicação.
+
+## Rodada 5 Codex PR #2 (18a80db) integrada localmente
+
+- Head `18a80db` sobre integração rodada 4 `28fa446`, merge de 3 vias sem
+  conflito (pacote local idêntico à base nos 13 arquivos existentes;
+  resultado idêntico ao head nos 18 arquivos). Novos: `static/projeto.js`,
+  `tests/projeto.test.js`, `tests/test_mcp_rascunho.py`, `docs/RODADA-5.md`,
+  `tools/auditoria_rodada5.py`; `.gitignore` exclui `/rascunhos-mcp-*/`.
+- Vídeo/perfil ganham persistência local: IndexedDB (fechar/abrir aba
+  recupera vídeo, título, número, zoom, legenda, estilo, posição, corte e
+  perfil), cópia portátil `.andre` exportar/importar/limpar (sem
+  criptografia; cópia inválida rejeitada), importação SRT/VTT editável e
+  reconhecimento local condicionado a pt-BR instalado (fallback SRT/VTT,
+  sem texto inventado; microfone bloqueado por Permissions-Policy).
+- Preparação manual por ID na fila: legenda, capa, alt, colaboradores,
+  privacidade e horário apenas interno, sem disparo, sem POST de perfil/
+  projeto/preparação; preparações separadas com limpeza individual.
+- MCP stdio ampliado: análise de referência, listagem/leitura da sessão e
+  criação confirmada de rascunhos JSON isolados (até 20 por sessão,
+  120/2.000 caracteres; cliente sem elicitação não grava; sem leitura de
+  arquivos preexistentes).
+- Preservados P0–P8, clique duplicado, Paulista, galeria retomável 94,
+  marca d'água @Afernandescorretor em faixa segura fora da imagem/rosto,
+  CRECI só por comando explícito, calendário não aprovado sem agendador.
+- Testes locais: **78 Python OK** (76 + 2 MCP) e **13 JavaScript OK**
+  (`node --test tests/local.test.js tests/projeto.test.js`); `node --check`
+  app/local/projeto e `py_compile` OK. Codex reportou 102 Python
+  aprovados/103/1 ignorado e 13 JS (78 + 25 módulos só do repositório).
+- Screenshots Vídeo e perfil 360/390/430 sem rolagem horizontal em
+  `../auditoria-visual-video-perfil-r5/` (fixture com estado real de
+  servidor local SQLite; não substitui prova logada em produção).
+- Limites: transcrição real positiva não demonstrada no navegador testado,
+  IndexedDB depende de espaço/conta/dispositivo/origem, cópia `.andre`
+  sem criptografia, horário sem disparos, MCP depende de cliente confiável
+  para confirmação humana, sem celular físico/outros navegadores/Neon/
+  OAuth real. Sem push/deploy/gasto/publicação.
