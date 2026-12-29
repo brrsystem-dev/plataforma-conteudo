@@ -503,7 +503,7 @@ def peca_p2_001():
                  "qualidade": ["Capa legível em miniatura", "Um fato por página",
                                "Contraste e margem segura conferidos",
                                "CTA único só no fechamento",
-                               "Sem número, imóvel ou promessa", "Marca dágua @Afernandescorretor", "Sem CRECI por ser informativa"]},
+                               "Sem número, imóvel ou promessa", "Marca dágua @Afernandescorretor discreta, nunca em frente ao rosto", "Sem CRECI por ser informativa"]},
         "copy": {"legenda": legenda,
                  "hashtags": ["#primeiroape", "#saopaulo", "#minhacasaminhavida"],
                  "comentario_fixado": "Comente SIMULAR e eu te chamo com o passo a passo da conta."},
@@ -644,7 +644,9 @@ def arte_pagina_svg(peca, indice):
         partes.append(f"<rect x='{x}' y='1268' width='{largura}' height='10' rx='5' "
                       f"fill='{destaque}' opacity='{opacidade}'/>")
     marca = str(peca.get("marca_dagua") or "@Afernandescorretor")
-    partes.append(f"<text x='72' y='1238' font-family='Inter, Arial' font-size='30' font-weight='800' fill='{texto_cor}' opacity='0.82'>{xesc(marca)}</text>")
+    # Zona segura inferior esquerda: estratégica, discreta e nunca sobre rosto.
+    partes.append(f"<rect x='58' y='1196' width='392' height='58' rx='29' fill='#202722' opacity='0.62'/>")
+    partes.append(f"<text x='82' y='1235' font-family='Inter, Arial' font-size='29' font-weight='800' fill='#F4F4F1' opacity='0.94'>{xesc(marca)}</text>")
     if peca.get("creci_na_peca") or peca.get("tipo_peca") in ("anuncio_imovel", "venda"):
         partes.append(f"<text x='72' y='1282' font-family='Inter, Arial' font-size='27' font-weight='700' fill='{texto_cor}' opacity='0.82'>CRECI-SP 265764-F</text>")
     partes.append(
