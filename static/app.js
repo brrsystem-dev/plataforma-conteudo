@@ -19,6 +19,8 @@ async function api(path, body) {
     headers: { "Content-Type": "application/json", "X-CSRF": D?.csrf || "" },
     body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
+  // Um par inteiro inválido também retorna o diagnóstico por arquivo.
+  if (path === "/api/ativos/lote" && r.status === 400 && j.estado && j.erros?.length) return j;
   if (!r.ok) throw new Error((j.bloqueios || [j.error]).filter(Boolean).join(" ") ||
     "Falha na solicitação.");
   return j;
@@ -578,7 +580,7 @@ function renderImagens() {
     status.textContent = total
       ? `${Math.min(total, 94)} arquivo(s) selecionado(s)` +
         (total > 94 ? ` (limite 94; ${total - 94} fora do lote)` : "") +
-        ` · ${jaNoServidor} já sincronizado(s) no servidor serão pulados na retomada.`
+        ` · ${jaNoServidor} nome(s) conhecido(s). Só arquivos idênticos já sincronizados serão pulados na retomada.`
       : "";
   });
   protegerFormulario($("#form-lote-ativos"), "form-lote-ativos",
@@ -587,19 +589,17 @@ function renderImagens() {
     const selecionados = [...inputArquivos.files];
     const arquivos = selecionados.slice(0, 94);
     const catalogo = new Map(g.map(x => [x.arquivo, x]));
-    let cp = lerCheckpoint();
-    if (!cp || cp.total !== arquivos.length ||
-        !arquivos.every(a => cp.itens && cp.itens[a.name])) {
-      cp = { total: arquivos.length, itens: {}, atualizado_em: new Date().toISOString() };
-      arquivos.forEach(a => { cp.itens[a.name] =
-        { tamanho: a.size, modificado: a.lastModified, status: "pendente" }; });
+    const chaveNome = nome => nome.trim().toLowerCase();
+    if (arquivos.some(a => [...a.name].length > 180) ||
+        new Set(arquivos.map(a => chaveNome(a.name))).size !== arquivos.length) {
+      status.textContent = "Use nomes distintos de até 180 caracteres, inclusive sem diferenciar maiúsculas.";
+      return;
     }
-    // Já sincronizado no servidor conta como feito, sem reenviar original.
-    arquivos.forEach(a => {
-      if (porArquivo.has(a.name)) cp.itens[a.name].status = "ok";
-    });
-    salvarCheckpoint(cp);
-    const pendentes = arquivos.filter(a => cp.itens[a.name].status !== "ok");
+    // O servidor prevalece sobre checkpoints antigos ou de outra sessão.
+    const cp = { total: arquivos.length, itens: Object.create(null), atualizado_em: new Date().toISOString() };
+    arquivos.forEach(a => { cp.itens[a.name] =
+      { tamanho: a.size, modificado: a.lastModified, status: "pendente" }; });
+    const pendentes = [];
     let processadosAgora = 0;
     barra.classList.remove("hidden");
     const atualizar = () => {
@@ -610,8 +610,23 @@ function renderImagens() {
         `${feitos} sincronizado(s) · ${comErro} erro(s) · ` +
         `${arquivos.length - feitos - comErro} pendente(s).`;
     };
-    atualizar();
     try {
+      const resposta = await fetch("/api/state", { cache: "no-store" });
+      if (!resposta.ok) throw new Error("Não foi possível conferir a galeria.");
+      const atual = await resposta.json();
+      if (atual.infraestrutura_pendente) throw new Error("Banco indisponível.");
+      D.estado = atual.estado;
+      const existentes = new Map(atual.estado.ativos.map(a => [chaveNome(a.arquivo || ""), a]));
+      for (const a of arquivos) {
+        const salvo = existentes.get(chaveNome(a.name));
+        if (!salvo) { pendentes.push(a); continue; }
+        const digest = await crypto.subtle.digest("SHA-256", await a.arrayBuffer());
+        const hash = Array.from(new Uint8Array(digest), x => x.toString(16).padStart(2, "0")).join("");
+        if (hash === salvo.original_sha256) cp.itens[a.name].status = "ok";
+        else Object.assign(cp.itens[a.name], { status: "erro",
+          erro: "Conflito de nome. Renomeie o arquivo diferente antes de retomar." });
+      }
+      atualizar();
       for (let i = 0; i < pendentes.length; i += 2) {
         const parte = pendentes.slice(i, i + 2);
         const itens = [], invalidos = [];
@@ -629,7 +644,7 @@ function renderImagens() {
         invalidos.forEach(a => { cp.itens[a.name] =
           { ...cp.itens[a.name], status: "erro", erro: "Formato aceito: PNG, JPEG ou WebP." }; });
         if (itens.length) {
-          const j = await api("/api/ativos/lote", { itens });
+          const j = await api("/api/ativos/lote", { itens, retomada: true });
           D.estado = j.estado; D.limites_ativos = j.limites_ativos;
           const comErro = new Map((j.erros || []).map(x => [x.arquivo, x.erro]));
           itens.forEach(it => {
@@ -974,7 +989,7 @@ async function tratarClique(e) {
       D.estado = j.estado; renderTudo(); return;
     }
     const exportar = e.target.closest("[data-exportar]");
-    if (exportar && !exportar.disabled) {
+    if (exportar) {
       const j = await api("/api/pecas/exportar", { id: exportar.dataset.exportar });
       const blob = new Blob([JSON.stringify(j.pacote, null, 2)],
         { type: "application/json" });

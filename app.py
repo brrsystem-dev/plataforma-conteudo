@@ -29,6 +29,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Lock
 from urllib.parse import parse_qs, urlencode, urlparse
 
 import oficina
@@ -1325,6 +1326,9 @@ def status_persistencia():
 
 
 class App(BaseHTTPRequestHandler):
+    # O estado inteiro é um único documento compartilhado pelas threads HTTP.
+    _escrita = Lock()
+
     def log_message(self, *a):
         pass
 
@@ -1536,6 +1540,10 @@ class App(BaseHTTPRequestHandler):
         st = status_persistencia()
         if not st["ok"]:
             return self.reply({"error": st["aviso"], "infraestrutura_pendente": True}, 503)
+        with self._escrita:
+            return self._post_estado(path, d)
+
+    def _post_estado(self, path, d):
         estado = normalizar_estado(banco().get("estado", estado_padrao()))
         if path == "/api/oficina/analisar":
             try:
@@ -1650,6 +1658,10 @@ class App(BaseHTTPRequestHandler):
                 try:
                     if not isinstance(item, dict):
                         raise ValueError("Item inválido.")
+                    if d.get("retomada"):
+                        ativo_id = _id_ativo(b"", nome[:180])
+                        if any(a.get("id") == ativo_id for a in estado["ativos"]):
+                            raise ValueError("Nome já sincronizado. Recarregue e confira o arquivo.")
                     metadados, atualizado = sincronizar_ativo(banco(), estado, item)
                     resultados.append({"arquivo": nome, "id": metadados["id"],
                                        "atualizado": atualizado,
