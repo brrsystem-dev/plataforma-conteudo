@@ -103,6 +103,25 @@ class TestPacote(unittest.TestCase):
         with self.assertRaises(ValueError):
             app.validar_identidade_google(token, "nonce-errado")
 
+    def test_aprovacao_legada_sem_autoria_vira_teste_rascunho(self):
+        estado = app.normalizar_estado({"pecas": [{"id": "1", "titulo": "A conta que cabe no seu mês", "cta": "CASA", "status": "aprovada", "origem": "desconhecida"}]})
+        peca = estado["pecas"][0]
+        self.assertEqual(peca["status"], "rascunho")
+        self.assertTrue(peca["teste"])
+        self.assertFalse(peca["exportavel"])
+        self.assertEqual(peca["formato"], "Não informado")
+        self.assertIn("legado sem autoria", peca["origem"])
+
+    def test_interface_travas_status_paginacao_e_vazio(self):
+        js = (Path(app.BASE) / "static" / "app.js").read_text(encoding="utf-8")
+        for termo in ("Exportar só peça aprovada pelo Andre", "planejada · rascunho",
+                      "Nenhuma conversa registrada", "94 referências",
+                      "Miniatura real ainda não enviada ao servidor",
+                      "opção(ões) encontradas de 720", "Página ${paginaBiblia + 1} de ${paginas}",
+                      "Detalhe da peça", "Legenda ainda não preenchida"):
+            self.assertIn(termo, js)
+        self.assertIn('aprovada ? "" : `<button data-status=', js)
+
     def test_estado_oauth(self):
         state, nonce, cookie = app.criar_estado_oauth()
         self.assertEqual(app.validar_estado_oauth(cookie, state), nonce)
@@ -181,6 +200,26 @@ class TestHttpOAuth(unittest.TestCase):
                                       {"Cookie": sessao, "Content-Type": "application/json", "X-CSRF": estado["csrf"]}, "{}")
         self.assertEqual(status, 200)
         self.assertIn("Max-Age=0", headers["Set-Cookie"])
+
+    def test_exportacao_so_aprovada_e_metadados(self):
+        state, nonce, cookie_estado = self.login_cookie()
+        token = {"access_token": "mock", "token_type": "Bearer", "id_token": id_token(nonce)}
+        with patch.object(app, "trocar_codigo", return_value=token), patch.object(app, "buscar_userinfo", return_value={"email": "andre@exemplo.com", "email_verified": True}):
+            _, headers, _ = self.req("GET", f"/auth/google/callback?code=mock&state={state}", {"Cookie": cookie_estado})
+        sessao = headers["Set-Cookie"].split(";")[0]
+        _, _, body = self.req("GET", "/api/state", {"Cookie": sessao}); csrf = json.loads(body)["csrf"]
+        h = {"Cookie": sessao, "Content-Type": "application/json", "X-CSRF": csrf}
+        payload = json.dumps({"titulo": "Peça exportável", "formato": "Carrossel", "data": "2027-01-06", "cta": "casa", "legenda": "Legenda real", "direcao": "Direção real"})
+        status, _, body = self.req("POST", "/api/pecas", h, payload); self.assertEqual(status, 200)
+        peca = json.loads(body)["estado"]["pecas"][-1]
+        self.assertEqual((peca["formato"], peca["data"], peca["cta"], peca["status"]), ("Carrossel", "2027-01-06", "CASA", "rascunho"))
+        status, _, body = self.req("POST", "/api/pecas/exportar", h, json.dumps({"id": peca["id"]}))
+        self.assertEqual(status, 403); self.assertIn("só peça aprovada", body.decode())
+        status, _, body = self.req("POST", "/api/pecas/status", h, json.dumps({"id": peca["id"], "status": "aprovada"}))
+        aprovada = json.loads(body)["estado"]["pecas"][-1]
+        self.assertEqual(aprovada["aprovado_por"], "andre@exemplo.com"); self.assertTrue(aprovada["exportavel"])
+        status, _, body = self.req("POST", "/api/pecas/exportar", h, json.dumps({"id": peca["id"]}))
+        self.assertEqual(status, 200); self.assertEqual(json.loads(body)["pacote"]["legenda"], "Legenda real")
 
     def test_callback_state_invalido_e_nao_autorizado(self):
         app._tentativas.clear()

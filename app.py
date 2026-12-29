@@ -110,6 +110,37 @@ def estado_padrao():
     return {"pecas": [], "conversas": [], "metricas": {}, "imovel_semana": None}
 
 
+def normalizar_estado(estado):
+    """Completa metadados e retira aprovação legada sem autoria comprovada.
+
+    Não há seed de peças no pacote. Uma peça aprovada antiga sem
+    ``aprovado_por`` veio de teste/manual persistido e não prova aprovação do
+    Andre; volta a rascunho de teste, fora do placar real.
+    """
+    estado = {**estado_padrao(), **(estado or {})}
+    pecas = []
+    for original in estado.get("pecas", []):
+        peca = dict(original)
+        peca.setdefault("formato", "Não informado")
+        peca.setdefault("data", "")
+        peca.setdefault("cta", "")
+        peca.setdefault("legenda", "")
+        peca.setdefault("direcao", "")
+        peca.setdefault("origem", "manual")
+        peca.setdefault("status", "rascunho")
+        peca.setdefault("teste", False)
+        if peca["status"] == "aprovada" and not peca.get("aprovado_por"):
+            peca["status"] = "rascunho"
+            peca["teste"] = True
+            peca["origem"] = (str(peca["origem"]) + " · legado sem autoria de aprovação")[:120]
+        peca["exportavel"] = peca["status"] == "aprovada" and bool(peca.get("aprovado_por"))
+        pecas.append(peca)
+    estado["pecas"] = pecas
+    estado.setdefault("conversas", [])
+    estado.setdefault("metricas", {})
+    return estado
+
+
 def carregar_base():
     if DATA_FILE.exists():
         return json.loads(DATA_FILE.read_text(encoding="utf-8"))
@@ -384,7 +415,7 @@ class App(BaseHTTPRequestHandler):
             if not self._auth():
                 return self.reply({"error": "Faça login."}, 401)
             base = carregar_base()
-            estado = banco().get("estado", estado_padrao())
+            estado = normalizar_estado(banco().get("estado", estado_padrao()))
             return self.reply({"base": base, "estado": estado, "conflitos": CONFLITOS,
                                "csrf": csrf_da_sessao(self._token()),
                                "usuario": email_da_sessao(self._token()),
@@ -414,12 +445,18 @@ class App(BaseHTTPRequestHandler):
             cookie = "sessao=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0" + ("; Secure" if PRODUCAO else "")
             return self.reply({"ok": True}, extra={"Set-Cookie": cookie})
 
-        estado = banco().get("estado", estado_padrao())
+        estado = normalizar_estado(banco().get("estado", estado_padrao()))
         if path == "/api/pecas":
             peca = {"id": secrets.token_hex(6), "titulo": str(d.get("titulo", ""))[:200],
                     "origem": str(d.get("origem", "manual"))[:60],
+                    "formato": str(d.get("formato", "Não informado"))[:40] or "Não informado",
+                    "data": str(d.get("data", ""))[:10],
+                    "cta": str(d.get("cta", ""))[:30].upper(),
                     "ativo": str(d.get("ativo", ""))[:200],
-                    "legenda": str(d.get("legenda", ""))[:2000]}
+                    "direcao": str(d.get("direcao", ""))[:2000],
+                    "legenda": str(d.get("legenda", ""))[:2000],
+                    "status": "rascunho", "teste": bool(d.get("teste", False)),
+                    "aprovado_por": "", "exportavel": False}
             if not peca["titulo"]:
                 return self.reply({"error": "Título obrigatório."}, 400)
             estado["pecas"].append(peca)
@@ -431,6 +468,21 @@ class App(BaseHTTPRequestHandler):
             if novo not in {"rascunho", "aprovada", "agendada", "publicada", "arquivada"}:
                 return self.reply({"error": "Status inválido."}, 400)
             peca["status"] = novo  # publicar aqui só registra; nada sai da plataforma
+            if novo == "aprovada":
+                peca["aprovado_por"] = email_da_sessao(self._token())
+                peca["teste"] = False
+            elif novo == "rascunho":
+                peca["aprovado_por"] = ""
+            peca["exportavel"] = novo == "aprovada" and bool(peca.get("aprovado_por"))
+        elif path == "/api/pecas/exportar":
+            peca = next((p for p in estado["pecas"] if p["id"] == d.get("id")), None)
+            if not peca:
+                return self.reply({"error": "Peça não encontrada."}, 404)
+            if peca.get("status") != "aprovada" or not peca.get("aprovado_por"):
+                return self.reply({"error": "Exportação bloqueada: só peça aprovada pelo Andre pode ser exportada."}, 403)
+            pacote = {k: peca.get(k, "") for k in ("id", "titulo", "formato", "data", "cta", "ativo", "legenda", "direcao", "status", "aprovado_por")}
+            return self.reply({"ok": True, "pacote": pacote,
+                               "regra": "Exportar só peça aprovada pelo Andre. Nada foi publicado."})
         elif path == "/api/conversas":
             estado["conversas"].append({
                 "id": secrets.token_hex(6), "nome": str(d.get("nome", ""))[:120],

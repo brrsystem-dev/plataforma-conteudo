@@ -20,3 +20,11 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px;borde
 
 .botao-google{display:inline-block;padding:12px 18px;border-radius:999px;background:#fff;color:#111;text-decoration:none;font-weight:700}
 .login-card{max-width:420px;margin:12vh auto;padding:28px}
+
+.status{display:inline-block;background:#26384d;border:1px solid #4b6b8a;border-radius:999px;padding:2px 9px;color:#dceeff;font-weight:700}
+.acoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+button:disabled{opacity:.45;cursor:not-allowed}.regra{color:#ffd76a;font-size:13px;font-weight:700}
+.preview{min-height:150px;border-radius:12px;padding:16px;margin-bottom:12px;background:linear-gradient(135deg,#071d3d,#14532d);display:flex;flex-direction:column;gap:10px;justify-content:flex-end}
+.preview strong{font-size:24px;line-height:1.05;text-transform:uppercase}.preview.grande{min-height:260px}.preview.grande strong{font-size:38px}
+.placeholder{min-height:150px;border:2px dashed #687789;border-radius:12px;padding:16px;margin-bottom:12px;display:flex;flex-direction:column;justify-content:center;gap:8px;background:#12181f;color:#dceeff}
+.placeholder span{font-weight:800;text-transform:uppercase}.placeholder small{color:#aeb8c2}.vazio{border:1px dashed #687789;border-radius:12px;padding:18px;margin:14px 0}
