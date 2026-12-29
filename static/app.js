@@ -4,7 +4,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g,
   c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const titulos = { oficina: "Oficina", hoje: "Hoje", criar: "Criar", calendario: "Calendário",
+const titulos = { local: "Vídeo e perfil", oficina: "Oficina", hoje: "Hoje", criar: "Criar", calendario: "Calendário",
   biblioteca: "Biblioteca", imagens: "Imagens", conversas: "Conversas",
   agencia: "Agência 360", resultados: "Resultados", marca: "Marca",
   compliance: "Compliance" };
@@ -1041,6 +1041,13 @@ function renderOficina() {
     <div class="grade-2">
     <form id="plano" class="card">
       <h3>Memória de marca</h3>
+      <details><summary>Pilares, limites e exemplos</summary>
+        <p>Um item por linha. Os pilares alternam entre os roteiros. Os bons exemplos orientam o estilo. Expressões proibidas e exemplos ruins bloqueiam correspondências literais, sem distinguir acentos.</p>
+        ${[["pilares","Pilares • até 60 caracteres por linha"],["proibicoes","Expressões e ações proibidas"],["bons","Bons exemplos"],["maus","Exemplos ruins"]].map(([k,n]) =>
+          `<label>${n}<textarea rows="3" data-regra name="${k}" maxlength="${k === "pilares" ? 500 : 1000}">${esc(m[k])}</textarea></label>`).join("")}
+        <button id="salvar-regras" type="button">Salvar diretrizes sem gerar</button>
+        <p role="status" id="regras-status"></p>
+      </details>
       <label>Público<input required name="publico" maxlength="60" value="${esc(m.publico || "Primeiro imóvel em São Paulo")}"></label>
       <label>Tom<select name="tom"><option value="direto">Direto</option><option value="acolhedor">Acolhedor</option></select></label>
       <label>Bio pública para análise<textarea name="bio" maxlength="320">${esc(m.bio)}</textarea></label>
@@ -1126,6 +1133,13 @@ function renderOficina() {
     });
   }
   const form = $("#plano");
+  $("#salvar-regras").onclick = e => acaoCritica(e.currentTarget, "marca", "Salvando…", async () => {
+    const dados = Object.fromEntries($$("[data-regra]", form).map(el => [el.name, el.value]));
+    try {
+      D.estado = (await api("/api/oficina/marca", dados)).estado;
+      $("#regras-status").textContent = "Diretrizes salvas.";
+    } catch (erro) { $("#regras-status").textContent = erro.message; }
+  });
   form.elements.tom.value = m.tom || "direto";
   form.elements.modelo.value = m.modelo || "capa";
   const lerKit = () => Object.fromEntries($$("[data-kit]", form).map(el => [el.dataset.kit, el.value]));
