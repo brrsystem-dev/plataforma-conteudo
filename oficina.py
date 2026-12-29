@@ -4,8 +4,47 @@ import unicodedata
 
 import carrossel
 
-LIMITES = {"tema": 64, "publico": 60, "tom": 20, "modelo": 20,
+CAMPOS_MARCA = {"pilares": 500, "proibicoes": 1000, "bons": 1000, "maus": 1000}
+LIMITES = {**CAMPOS_MARCA, "tema": 64, "publico": 60, "tom": 20, "modelo": 20,
            "referencias": 2000, "bio": 320}
+
+
+def linhas(valor):
+    return [x.strip() for x in valor.splitlines() if x.strip()]
+
+
+def normalizar(texto):
+    simples = unicodedata.normalize("NFKD", texto.casefold())
+    return " ".join(re.findall("[a-z0-9]+", "".join(c for c in simples if not unicodedata.combining(c))))
+
+
+def viola(m, texto):
+    alvo = f" {normalizar(texto)} "
+    # Também reconhecer "medidas dos seus móveis" para o veto "medidas dos móveis".
+    sem_possessivo = re.sub(r"\b(?:seus?|suas?) ", "", alvo)
+    for campo in ("proibicoes", "maus"):
+        for frase in linhas(m.get(campo, "")):
+            termo = normalizar(frase)
+            if campo == "proibicoes":
+                termo = re.sub(r"^(?:nunca|nao) (?:(?:dizer|usar|fazer|mencionar) )?", "", termo)
+            if termo and (f" {termo} " in alvo or f" {termo} " in sem_possessivo):
+                return True
+    return False
+
+
+def diretrizes(d):
+    if not isinstance(d, dict) or d.keys() - CAMPOS_MARCA.keys():
+        raise ValueError("Confira os campos da memória.")
+    marca = {}
+    for k, limite in CAMPOS_MARCA.items():
+        v = d.get(k, "")
+        if not isinstance(v, str) or len(v) > limite:
+            raise ValueError(f"Confira {k} (máximo de {limite} caracteres).")
+        marca[k] = v.strip()
+    for pilar in linhas(marca["pilares"]):
+        if len(pilar) > 60 or "creci" in normalizar(pilar).replace(" ", "") or viola(marca, pilar):
+            raise ValueError("Use pilares de até 60 caracteres, sem registro ou expressão vetada.")
+    return marca
 
 
 def memoria(d):
@@ -23,6 +62,7 @@ def memoria(d):
         texto = unicodedata.normalize("NFKC", m[chave])
         if not texto or "creci" in re.sub(r"[\W_]", "", texto.casefold()):
             raise ValueError("Use tema e público sem registro profissional.")
+    diretrizes({k: m[k] for k in CAMPOS_MARCA})
     return m
 
 
@@ -39,7 +79,24 @@ def planejar(m):
          "Leve as medidas dos seus móveis e confira as passagens.", "VISITA"),
     ]
     pecas = []
+    pilares = linhas(m.get("pilares", ""))
+    bons = linhas(m.get("bons", ""))
     for etapa, (gancho, passo, exemplo, palavra) in zip(("topo", "meio", "fundo"), angulos):
+        i = len(pecas)
+        pilar = pilares[i % len(pilares)] if pilares else ""
+        if pilar:
+            gancho = f"{pilar} • {gancho}"
+        if bons:
+            # Emprestar a forma, nunca reproduzir alegações dos exemplos.
+            modelo = bons[i % len(bons)]
+            if "?" in modelo:
+                pergunta = ("O que cabe no orçamento?", "Como comparar os trajetos?", "O que conferir na visita?")[i]
+                gancho = f"{pilar or tema} • {pergunta}"
+                abertura = "Vamos conferir?"
+            elif len(modelo.split()) <= 8:
+                abertura = "Confira."
+            else:
+                abertura = "Vamos analisar um critério de cada vez."
         convite = f"Envie {palavra} e me conte sua dúvida sobre {tema}."
         telas = [(gancho, tema), ("Na prática", passo), ("Confira", exemplo)]
         if m["modelo"] == "pergunta":
@@ -49,12 +106,16 @@ def planejar(m):
         if m["modelo"] in carrossel.MODELOS:
             telas = sequencia(m["modelo"], tema, gancho, passo, exemplo, convite)
             extra["arte"] = dict(kit=m["kit"], modelo=m["modelo"], resolucao="1080x1350")
-        pecas.append(dict(**extra, estrategia={"funil": etapa}, titulo=f"{tema} • {gancho}", origem="oficina", formato="Carrossel",
+        pecas.append(dict(**extra, estrategia={"funil": etapa, "pilar": pilar}, titulo=f"{tema} • {gancho}", origem="oficina", formato="Carrossel",
                           cta=palavra, legenda=convite, referencias=referencias,
                           direcao=f"Falar com {m['publico']} em tom {m['tom']}.",
                           roteiro="\n".join([gancho, f"{abertura} Hoje, {tema}.", passo, exemplo, convite]),
                           paginas=[dict(titulo=t, texto=x) for t, x in telas],
                           status="rascunho", aprovado_por="", creci_na_peca=False))
+        texto = " ".join([gancho, tema, pecas[-1]["roteiro"], pecas[-1]["direcao"],
+                          *(t for par in telas for t in par)])
+        if viola(m, texto):
+            raise ValueError("Plano contém uma expressão proibida ou exemplo ruim. Revise tema e diretrizes.")
     return pecas
 
 

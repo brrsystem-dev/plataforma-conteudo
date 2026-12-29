@@ -3,3 +3,4 @@ __pycache__/
 .env
 backup*.json
 *.webp
+/rascunhos-mcp-*/

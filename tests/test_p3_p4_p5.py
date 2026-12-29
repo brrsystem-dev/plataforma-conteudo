@@ -297,6 +297,35 @@ class TestHttpP345(unittest.TestCase):
         self.assertIn("@Afernandescorretor", pacote["arte_svg"][0])
         self.assertNotIn("CRECI", pacote["arte_svg"][0])
 
+    def test_memoria_marca_persistencia_e_travas(self):
+        url = "/api/oficina/marca"
+        regras = dict(pilares="Mobilidade\nVisita", bons="Como decidir?",
+                      proibicoes="renda alta", maus="venha conhecer")
+        for kwargs, esperado in (({"auth": False}, 401), ({"csrf": False}, 403)):
+            self.assertEqual(self.req("POST", url, regras, **kwargs)[0], esperado)
+        self.assertEqual(self.req("POST", url, regras)[0], 200)
+        try:
+            atual = json.loads(self.req("GET", "/api/state")[1])["estado"]
+            for k, v in regras.items():
+                self.assertEqual(atual["oficina"][k], v)
+            dados = dict(tema="Renda ALTA", publico="Casais", tom="direto", modelo="capa")
+            self.assertEqual(self.req("POST", "/api/oficina/plano", dados)[0], 400)
+            self.assertEqual(len(app.BANCO.get("estado", {})["pecas"]), len(atual["pecas"]))
+            dados["tema"] = "Bairro"
+            codigo, corpo = self.req("POST", "/api/oficina/plano", dados)
+            self.assertEqual(codigo, 200)
+            plano = json.loads(corpo)["estado"]["pecas"][-3:]
+            self.assertEqual([p["estrategia"]["pilar"] for p in plano], ["Mobilidade", "Visita", "Mobilidade"])
+            self.assertTrue(all(not p["creci_na_peca"] and not p["data"] for p in plano))
+            alvo = {"id": plano[0]["id"]}
+            aprovar = dict(alvo, status="aprovada")
+            self.assertEqual(self.req("POST", "/api/pecas/status", aprovar)[0], 200)
+            self.assertEqual(self.req("POST", url, dict(regras, proibicoes="deslocamento"))[0], 200)
+            self.assertEqual(self.req("POST", "/api/pecas/exportar", alvo)[0], 422)
+            self.assertEqual(self.req("POST", "/api/pecas/status", aprovar)[0], 422)
+        finally:
+            self.req("POST", url, dict.fromkeys(regras, ""))
+
     def test_oficina(self):
         url = "/api/oficina/plano"
         dados = dict(tema="Primeiro imóvel", publico="Casais", tom="direto", modelo="guia")

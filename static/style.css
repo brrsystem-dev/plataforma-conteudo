@@ -237,3 +237,22 @@ button.ocupado::after{content:"";display:inline-block;width:.72em;height:.72em;
 #plano summary,[data-painel=oficina] summary{cursor:pointer;padding:12px 0;font-weight:700}
 [data-edicao] input[type=checkbox]{width:auto}
 [data-painel=oficina] .card{overflow-wrap:anywhere}
+
+[data-painel=local] .card{min-width:0;margin-bottom:1rem}
+[data-painel=local] h3{margin-top:1.3rem}
+[data-painel=local] label,[data-painel=local] button{margin:.35rem 0}
+[data-painel=local] .grade-2{align-items:start}
+#quadro{display:block;width:min(100%,36vh);height:auto;margin:auto;border-radius:12px}
+#legendas>div,#pausas>div,#analise section{padding:.7rem 0;border-top:1px solid var(--linha)}
+#pausas,#analise{max-height:32rem;overflow:auto}
+#pausas button{margin-right:.3rem}
+#cursor,#zoom{accent-color:var(--carvao)}
+#aviso-local:not(:empty),#perfil-status:not(:empty){background:var(--salvia);padding:.8rem;border-radius:10px}
+@media(min-width:1024px){
+  [data-painel=local] .grade-2>article{position:sticky;top:6rem}
+}
+[data-preparo] fieldset{min-width:0;border:1px solid var(--linha);padding:.8rem;border-radius:10px}
+[data-preparo] label,[data-preparo] button,#armazenamento button{margin:.4rem 0}
+[data-preparo] input[type=checkbox]{width:auto}
+[data-preparo] output,#salvo-local{display:block;padding:.65rem;background:var(--salvia);border-radius:10px}
+#armazenamento summary{cursor:pointer;font-weight:700}

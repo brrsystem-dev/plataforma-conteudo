@@ -39,7 +39,8 @@ class TestOficina(unittest.TestCase):
                                         input=entrada, text=True, timeout=5)
         inicio, lista, plano, bio, erro = map(json.loads, saida.splitlines())
         self.assertIn("tools", inicio["result"]["capabilities"])
-        self.assertEqual({t["name"] for t in lista["result"]["tools"]}, {"planejar", "revisar", "modelos"})
+        self.assertEqual({t["name"] for t in lista["result"]["tools"]}, {"planejar", "revisar", "modelos",
+                          "analisar_referencia", "listar_rascunhos", "ler_rascunho", "salvar_rascunho"})
         self.assertEqual(len(json.loads(plano["result"]["content"][0]["text"])), 3)
         self.assertIn("Paulo", bio["result"]["content"][0]["text"])
         self.assertEqual(erro["error"]["code"], -32602)
@@ -117,3 +118,24 @@ class TestRodadaDois(unittest.TestCase):
         self.assertEqual(len(json.loads(resposta["result"]["content"][0]["text"])["modelos"]), 8)
         req["params"]["arguments"] = {"arquivo": "estado"}
         self.assertIn("error", mcp_oficina.responder(req))
+
+
+class TestMarcaCompleta(unittest.TestCase):
+    def test_estilo_positivo_sem_copiar_exemplo(self):
+        m = oficina.memoria(dict(PLANO, pilares="Bairro\nRotina", bons="Que tal uma visita?\nOi!"))
+        plano = oficina.planejar(m)
+        self.assertEqual(plano, oficina.planejar(m))
+        self.assertIn("Vamos conferir?", plano[0]["roteiro"])
+        self.assertIn("Confira.", plano[1]["roteiro"])
+        self.assertNotIn("Que tal uma visita?", json.dumps(plano, ensure_ascii=False))
+        self.assertEqual(len({p["titulo"] for p in plano}), 3)
+
+    def test_proibicoes_e_exemplos_ruins(self):
+        for veto in (dict(proibicoes="Não dizer CONDOMÍNIO"), dict(maus="compare o trajeto"),
+                     dict(proibicoes="Nunca usar medidas dos móveis")):
+            with self.assertRaises(ValueError):
+                oficina.planejar(oficina.memoria(dict(PLANO, **veto)))
+        for dados in (dict(pilares="CRECI"), dict(pilares="C.R.E.C.I"), dict(bons=["x"]),
+                      dict(pilares="Custo", proibicoes="custo")):
+            with self.assertRaises(ValueError):
+                oficina.memoria(dict(PLANO, **dados))

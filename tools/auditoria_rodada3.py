@@ -151,6 +151,16 @@ def auditar(pw, db):
         antes = posts["/api/ativos/lote"]
         enviar(completos)
         conferir("Repetir 94 sem reenvio", estado()["ativos"] == ativos and posts["/api/ativos/lote"] == antes)
+        galeria()
+        enviar([arquivo("avatar.png", "red")])
+        galeria()
+        titulo = page.locator("[data-painel=imagens] h3").first.inner_text()
+        barra = page.locator("[data-painel=imagens] progress").first
+        conferir("Capacidade da galeria com avatar", "(95/95)" in titulo and
+                 barra.get_attribute("max") == "95" and barra.get_attribute("value") == "95")
+        enviar([arquivo("excedente.png", "green")])
+        conferir("Excedente recusado sem perder ativos", len(estado()["ativos"]) == 95 and
+                 "Limite de 95" in page.inner_text("#lote-erros"))
         conferir("Sem exceções JS", not erros)
         if falhas:
             raise AssertionError(falhas)

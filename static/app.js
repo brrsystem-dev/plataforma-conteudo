@@ -4,7 +4,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g,
   c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const titulos = { oficina: "Oficina", hoje: "Hoje", criar: "Criar", calendario: "Calendário",
+const titulos = { local: "Vídeo e perfil", oficina: "Oficina", hoje: "Hoje", criar: "Criar", calendario: "Calendário",
   biblioteca: "Biblioteca", imagens: "Imagens", conversas: "Conversas",
   agencia: "Agência 360", resultados: "Resultados", marca: "Marca",
   compliance: "Compliance" };
@@ -71,6 +71,7 @@ async function carregar() {
     const aviso = $("#infra-aviso");
     aviso.textContent = D.aviso_infraestrutura || "";
     aviso.classList.toggle("hidden", !D.aviso_infraestrutura);
+    iniciarLocal(D.usuario);
     renderTudo();
   } catch (err) {
     $("#carregando").classList.add("hidden");
@@ -463,18 +464,19 @@ function renderImagens() {
   const porArquivo = new Map(sincronizados.filter(a => a.arquivo).map(a => [a.arquivo, a]));
   const cats = [...new Set(g.map(x => x.categoria))];
   const limites = D.limites_ativos || {};
+  const capacidade = Number(limites.limite_ativos) || 95;
   const mb = n => `${(Number(n || 0) / 1000000).toFixed(2).replace(".", ",")} MB`;
   $("[data-painel=imagens]").innerHTML = `
   <p class="eyebrow">Ativos autorizados</p><h2>Imagens</h2>
   <p>94 referências catalogadas: 45 família exata, 29 posições do Andre incluindo
   1 capa, 12 Andre 3D e 8 rosto real. Miniatura real sincronizada substitui o
   placeholder do mesmo arquivo. Original nunca entra no repositório nem no banco.</p>
-  <section class="card"><h3>Miniaturas reais sincronizadas (${sincronizados.length}/94)</h3>
+  <section class="card"><h3>Miniaturas reais sincronizadas (${sincronizados.length}/${capacidade})</h3>
     <p>WebP privado de até 480px, servido só com login pela rota conhecida
     <code>/api/ativos/&lt;id&gt;/miniatura.webp</code>. Anônimo recebe 401.
     Uso atual: ${mb(limites.miniaturas_bytes)} de ${mb(limites.limite_bytes || 12000000)}
     no limite seguro do Neon Free.</p>
-    <progress class="progresso" max="94" value="${sincronizados.length}"
+    <progress class="progresso" max="${capacidade}" value="${sincronizados.length}"
       aria-label="Progresso da galeria sincronizada"></progress>
     <div class="grade">${sincronizados.map(a => `<article class="card">
       <img class="miniatura" loading="lazy" src="/api/ativos/${esc(a.id)}/miniatura.webp"
@@ -1041,6 +1043,13 @@ function renderOficina() {
     <div class="grade-2">
     <form id="plano" class="card">
       <h3>Memória de marca</h3>
+      <details><summary>Pilares, limites e exemplos</summary>
+        <p>Um item por linha. Os pilares alternam entre os roteiros. Os bons exemplos orientam o estilo. Expressões proibidas e exemplos ruins bloqueiam correspondências literais, sem distinguir acentos.</p>
+        ${[["pilares","Pilares • até 60 caracteres por linha"],["proibicoes","Expressões e ações proibidas"],["bons","Bons exemplos"],["maus","Exemplos ruins"]].map(([k,n]) =>
+          `<label>${n}<textarea rows="3" data-regra name="${k}" maxlength="${k === "pilares" ? 500 : 1000}">${esc(m[k])}</textarea></label>`).join("")}
+        <button id="salvar-regras" type="button">Salvar diretrizes sem gerar</button>
+        <p role="status" id="regras-status"></p>
+      </details>
       <label>Público<input required name="publico" maxlength="60" value="${esc(m.publico || "Primeiro imóvel em São Paulo")}"></label>
       <label>Tom<select name="tom"><option value="direto">Direto</option><option value="acolhedor">Acolhedor</option></select></label>
       <label>Bio pública para análise<textarea name="bio" maxlength="320">${esc(m.bio)}</textarea></label>
@@ -1105,8 +1114,28 @@ function renderOficina() {
             ${p.arte?.kit ? '<label><input name="aplicar" type="checkbox"> Aplicar ajustes atuais do kit</label>' : ""}
             <button>Salvar nova versão</button>
           </form></details>` : ""}
+        <p data-horario class="meta"></p>
+        <details><summary>Preparar publicação manual</summary>
+          <form data-preparo="${esc(p.id)}"><fieldset disabled>
+            <legend>Organização neste navegador</legend>
+            <label>Legenda do post<textarea name="legenda" maxlength="2200" rows="4">${esc(p.legenda || p.copy?.legenda || "")}</textarea></label>
+            <label>Capa ${p.paginas?.length ? `<select name="capa">${p.paginas.map((pg,i)=>
+              `<option value="${i+1}">Página ${i+1} • ${esc(pg.titulo || pg.texto?.slice(0,40))}</option>`).join("")}</select>`
+              : '<input name="capa" placeholder="Nome do arquivo de capa autorizado" maxlength="180">'}</label>
+            <label>Texto alternativo<textarea name="alt" maxlength="1000"></textarea></label>
+            <label>Colaboradores opcionais<input name="colaboradores" maxlength="300" placeholder="@perfil, @perfil2"></label>
+            <label>Privacidade<select name="privacidade"><option value="">Escolha</option><option>Privado</option><option>Restrito</option><option>Público</option></select></label>
+            <label>Data e hora internas opcionais<input type="datetime-local" name="interno"></label>
+            <p>Somente organização. Não dispara ações, convites ou lembretes.</p>
+            <label><input type="checkbox" name="revisado"> Conferi texto, capa, permissões e privacidade. Esta preparação não altera a aprovação da peça.</label>
+            <button type="submit">Validar preparação</button>
+            <button type="button" data-limpar-fila>Limpar preparação</button>
+          </fieldset><output role="status"></output></form>
+        </details>
         <button data-detalhe="${esc(p.id)}">Revisar peça</button></article>`;
     }).join("") || "<p>Crie seu primeiro plano acima.</p>"}`;
+  for (const form of $$("[data-preparo]", painel))
+    ligarFila(form, fila.find(p=>p.id === form.dataset.preparo), bancoLocal);
   for (const editor of $$("[data-edicao]", painel)) {
     const p = fila.find(item => item.id === editor.dataset.edicao);
     p.paginas.forEach((pg, i) => { editor.elements["texto" + i].value = pg.texto; });
@@ -1126,6 +1155,13 @@ function renderOficina() {
     });
   }
   const form = $("#plano");
+  $("#salvar-regras").onclick = e => acaoCritica(e.currentTarget, "marca", "Salvando…", async () => {
+    const dados = Object.fromEntries($$("[data-regra]", form).map(el => [el.name, el.value]));
+    try {
+      D.estado = (await api("/api/oficina/marca", dados)).estado;
+      $("#regras-status").textContent = "Diretrizes salvas.";
+    } catch (erro) { $("#regras-status").textContent = erro.message; }
+  });
   form.elements.tom.value = m.tom || "direto";
   form.elements.modelo.value = m.modelo || "capa";
   const lerKit = () => Object.fromEntries($$("[data-kit]", form).map(el => [el.dataset.kit, el.value]));
@@ -1253,4 +1289,4 @@ function configurarTrecho(video) {
   };
 }
 
-carregar();
+document.addEventListener("DOMContentLoaded", carregar);

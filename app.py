@@ -74,7 +74,7 @@ MIGRACOES = [
     (2, "auditoria e versao de schema"),
     (3, "ativos privados com miniatura webp e metadados"),
 ]
-MAX_ATIVOS = 94
+MAX_ATIVOS = 95
 MAX_MINIATURA_BYTES = 120_000
 MAX_MINIATURAS_TOTAL_BYTES = 12_000_000
 MAX_UPLOAD_BYTES = 8_000_000
@@ -385,7 +385,7 @@ def normalizar_estado(estado):
         peca.setdefault("data_fonte", "")
         peca.setdefault("premissas", "")
         peca.setdefault("historico", [])
-        peca["compliance"] = avaliar_compliance(peca, estado.get("ativos", []))
+        peca["compliance"] = avaliar_compliance(peca, estado.get("ativos", []), estado.get("oficina"))
         if peca["status"] == "aprovada" and not peca.get("aprovado_por"):
             peca["status"] = "rascunho"
             peca["teste"] = True
@@ -433,11 +433,13 @@ def _texto_peca(peca):
     return " ".join(str(x) for x in partes)
 
 
-def avaliar_compliance(peca, ativos_estado=None):
+def avaliar_compliance(peca, ativos_estado=None, marca=None):
     """Bloqueios duros da Agência 360; score é heurística, nunca previsão."""
     bloqueios, alertas = [], []
     texto = _texto_peca(peca)
     if peca.get("origem") in ("oficina", "texto-exato"):
+        if marca and oficina.viola(marca, texto):
+            bloqueios.append("Texto contém expressão proibida ou exemplo ruim da memória de marca.")
         if "creci" in re.sub(r"[\W_]", "", texto.casefold()) and peca.get("creci_na_peca") is not True:
             bloqueios.append("Registro profissional exige comando explícito.")
         if re.search(r"sem análise|crédito certo|aprovação imediata|100% de aprovação", texto, re.I):
@@ -694,7 +696,7 @@ def sincronizar_ativo(banco_obj, estado, item):
     uso = banco_obj.uso_miniaturas()
     bytes_antigos = int((existentes.get(ativo_id) or {}).get("miniatura_bytes") or 0)
     if ativo_id not in existentes and len(existentes) >= MAX_ATIVOS:
-        raise ValueError("Limite de 94 miniaturas privadas atingido.")
+        raise ValueError("Limite de 95 miniaturas privadas atingido.")
     if uso["miniaturas_bytes"] - bytes_antigos + len(miniatura) > MAX_MINIATURAS_TOTAL_BYTES:
         raise ValueError("Limite seguro de miniaturas no Neon atingido.")
     metadados = {
@@ -1340,6 +1342,7 @@ class App(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Permissions-Policy", "microphone=()")
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
                          "media-src 'self' blob:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
@@ -1369,6 +1372,7 @@ class App(BaseHTTPRequestHandler):
         self.send_header("Location", destino)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Permissions-Policy", "microphone=()")
         for cookie in cookies:
             self.send_header("Set-Cookie", cookie)
         self.send_header("Content-Length", "0")
@@ -1421,6 +1425,8 @@ class App(BaseHTTPRequestHandler):
             _tentativas.pop(ip, None)
             return self._redirect("/", [limpar, self._cookie_sessao(email)])
         arquivos = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+                    "/projeto.js": ("projeto.js", "text/javascript"),
+                    "/local.js": ("local.js", "text/javascript"),
                     "/style.css": ("style.css", "text/css")}
         if path in arquivos:
             nome, mime = arquivos[path]
@@ -1552,9 +1558,19 @@ class App(BaseHTTPRequestHandler):
             except ValueError as erro:
                 return self.reply({"error": str(erro)}, 400)
             for nome, texto in (("fonte", fonte), ("adaptacao", leitura["proposta"])):
-                leitura[nome] = avaliar_compliance({"origem": "oficina", "roteiro": texto})["bloqueios"]
+                leitura[nome] = avaliar_compliance({"origem": "oficina", "roteiro": texto}, marca=estado.get("oficina"))["bloqueios"]
             return self.reply(leitura)
-        if path == "/api/oficina/exato":
+        if path == "/api/oficina/marca":
+            try:
+                if not isinstance(d, dict) or not d:
+                    raise ValueError("Informe as diretrizes da marca.")
+                anteriores = estado.get("oficina", {})
+                regras = oficina.diretrizes({**{k: anteriores.get(k, "") for k in oficina.CAMPOS_MARCA}, **d})
+            except ValueError as erro:
+                return self.reply({"error": str(erro)}, 400)
+            estado.setdefault("oficina", {}).update(regras)
+            estado = normalizar_estado(estado)
+        elif path == "/api/oficina/exato":
             try:
                 peca = oficina.exato(d)
             except ValueError as erro:
@@ -1564,12 +1580,15 @@ class App(BaseHTTPRequestHandler):
             estado = normalizar_estado(estado)
         elif path == "/api/oficina/plano":
             try:
-                marca = oficina.memoria(d)
+                anteriores = estado.get("oficina", {})
+                if not isinstance(d, dict):
+                    raise ValueError("Confira o plano.")
+                marca = oficina.memoria({**{k: anteriores.get(k, "") for k in oficina.CAMPOS_MARCA}, **d})
+                propostas = oficina.planejar(marca)
             except ValueError as erro:
                 return self.reply({"error": str(erro)}, 400)
             if marca == estado.get("ultimo_plano", estado.get("oficina")):
                 return self.reply({"error": "Plano já criado. Ajuste o tema para outra rodada."}, 409)
-            propostas = oficina.planejar(marca)
             if marca["modelo"] in carrossel.MODELOS:
                 try:
                     for proposta in propostas:
@@ -1741,7 +1760,7 @@ class App(BaseHTTPRequestHandler):
             if novo not in {"rascunho", "aprovada", "agendada", "publicada", "arquivada"}:
                 return self.reply({"error": "Status inválido."}, 400)
             if novo == "aprovada":
-                avaliacao = avaliar_compliance(peca, estado.get("ativos", []))
+                avaliacao = avaliar_compliance(peca, estado.get("ativos", []), estado.get("oficina"))
                 if avaliacao["bloqueios"]:
                     return self.reply({"error": "Compliance bloqueou a aprovação.",
                                        "bloqueios": avaliacao["bloqueios"]}, 422)
@@ -1765,7 +1784,7 @@ class App(BaseHTTPRequestHandler):
                 return self.reply({"error": "Peça não encontrada."}, 404)
             if peca.get("status") != "aprovada" or not peca.get("aprovado_por") or not peca.get("aprovacao_hash"):
                 return self.reply({"error": "Exportação bloqueada: só peça aprovada pelo Andre pode ser exportada."}, 403)
-            avaliacao = avaliar_compliance(peca, estado.get("ativos", []))
+            avaliacao = avaliar_compliance(peca, estado.get("ativos", []), estado.get("oficina"))
             if avaliacao["bloqueios"]:
                 return self.reply({"error": "Compliance bloqueou a exportação.",
                                    "bloqueios": avaliacao["bloqueios"]}, 422)
