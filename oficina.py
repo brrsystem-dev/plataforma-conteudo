@@ -6,7 +6,7 @@ import carrossel
 
 CAMPOS_MARCA = {"pilares": 500, "proibicoes": 1000, "bons": 1000, "maus": 1000}
 LIMITES = {**CAMPOS_MARCA, "tema": 64, "publico": 60, "tom": 20, "modelo": 20,
-           "referencias": 2000, "bio": 320}
+           "referencias": 2000, "bio": 320, "quantidade": 2}
 
 
 def linhas(valor):
@@ -56,6 +56,9 @@ def memoria(d):
         if not isinstance(valor, str) or len(valor) > limite:
             raise ValueError(f"Confira {campo} (máximo de {limite} caracteres).")
         m[campo] = valor.strip()
+    m["quantidade"] = m["quantidade"] or "1"
+    if m["quantidade"] not in ("1", "3"):
+        raise ValueError("Escolha gerar 1 ou 3 rascunhos.")
     if m["tom"] not in ("direto", "acolhedor") or m["modelo"] not in ("guia", "pergunta", *carrossel.MODELOS):
         raise ValueError("Escolha tom e modelo.")
     for chave in ("tema", "publico"):
@@ -116,7 +119,7 @@ def planejar(m):
                           *(t for par in telas for t in par)])
         if viola(m, texto):
             raise ValueError("Plano contém uma expressão proibida ou exemplo ruim. Revise tema e diretrizes.")
-    return pecas
+    return pecas[:int(m.get("quantidade") or 1)]
 
 
 def revisar(bio):

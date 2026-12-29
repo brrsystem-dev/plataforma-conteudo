@@ -308,7 +308,7 @@ class TestHttpP345(unittest.TestCase):
             atual = json.loads(self.req("GET", "/api/state")[1])["estado"]
             for k, v in regras.items():
                 self.assertEqual(atual["oficina"][k], v)
-            dados = dict(tema="Renda ALTA", publico="Casais", tom="direto", modelo="capa")
+            dados = dict(tema="Renda ALTA", publico="Casais", tom="direto", modelo="capa", quantidade="3")
             self.assertEqual(self.req("POST", "/api/oficina/plano", dados)[0], 400)
             self.assertEqual(len(app.BANCO.get("estado", {})["pecas"]), len(atual["pecas"]))
             dados["tema"] = "Bairro"
@@ -328,7 +328,7 @@ class TestHttpP345(unittest.TestCase):
 
     def test_oficina(self):
         url = "/api/oficina/plano"
-        dados = dict(tema="Primeiro imóvel", publico="Casais", tom="direto", modelo="guia")
+        dados = dict(tema="Primeiro imóvel", publico="Casais", tom="direto", modelo="guia", quantidade="3")
         for opcoes, codigo in [({"auth": False}, 401), ({"csrf": False}, 403)]:
             self.assertEqual(self.req("POST", url, dados, **opcoes)[0], codigo)
         self.assertEqual(self.req("POST", url, {})[0], 400)

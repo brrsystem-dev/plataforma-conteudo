@@ -46,12 +46,12 @@ class TestInterfaceFechamento(unittest.TestCase):
         self.assertNotIn("http://", JS.split("cenaPaulista")[1].split("renderHoje")[0])
         self.assertNotIn("<img", JS.split("cenaPaulista")[1].split("renderHoje")[0])
 
-    def test_galeria_lote_94_retomavel_sem_original(self):
+    def test_galeria_lote_95_retomavel_sem_original(self):
         for termo in ("galeria-lote-v1", "Retomar lote pendente",
                       "Checkpoint do lote", "Limpar checkpoint",
                       "Só arquivos idênticos já sincronizados serão pulados",
                       "só os erros e pendentes reenviam",
-                      "nunca o original", "slice(0, 94)"):
+                      "nunca o original", "slice(0, 95)"):
             self.assertIn(termo, JS)
         # Checkpoint guarda só metadados: nenhum base64 dentro dele.
         trecho = JS.split("const CHAVE_LOTE")[1].split("cardConversa")[0]

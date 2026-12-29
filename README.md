@@ -307,3 +307,11 @@ Agência 360, Resultados, Marca e Compliance.
   sem criptografia, horário sem disparos, MCP depende de cliente confiável
   para confirmação humana, sem celular físico/outros navegadores/Neon/
   OAuth real. Sem push/deploy/gasto/publicação.
+
+## Rodada 6 — uso (local, sem deploy)
+- Galeria: 94 catalogadas + 1 avatar/extra = 95 vagas; seleção até 95.
+- Miniaturas sincronizadas e catálogo paginados em 24, lazy/async e retry até 3 vezes.
+- Público da geração independente do público salvo na Marca.
+- Geração padrão de 1 rascunho, com opção de 3.
+- Testes fictícios do CRM fora da vista principal por padrão.
+- Aba Marca edita e salva identidade, público, assinatura, cores/kit e regras.
