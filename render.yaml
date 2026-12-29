@@ -23,6 +23,6 @@ services:
         value: https://plataforma.andrefernandescorretor.com.br/auth/google/callback
       - key: EMAILS_AUTORIZADOS
         sync: false
-      # Sem DATABASE_URL, cai para SQLite local, que pode zerar a cada deploy no plano free.
+      # DATABASE_URL Postgres é obrigatória em produção. Sem ela, healthz 503 e escrita/exportação bloqueadas; sem fallback SQLite.
       - key: DATABASE_URL
         sync: false

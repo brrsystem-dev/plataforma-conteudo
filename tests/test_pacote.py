@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tempfile
+import types
 import threading
 import time
 import unittest
@@ -69,7 +70,7 @@ class TestPacote(unittest.TestCase):
 
     def test_producao_exige_oauth_sem_senha(self):
         original = (app.PRODUCAO, app.PUBLIC_HOST, app.SEGREDO, app.GOOGLE_CLIENT_ID,
-                    app.GOOGLE_CLIENT_SECRET, app.GOOGLE_REDIRECT_URI, app.EMAILS_AUTORIZADOS)
+                    app.GOOGLE_CLIENT_SECRET, app.GOOGLE_REDIRECT_URI, app.EMAILS_AUTORIZADOS, app.DATABASE_URL)
         try:
             app.PRODUCAO, app.PUBLIC_HOST = True, "plataforma.andrefernandescorretor.com.br"
             app.SEGREDO = "x" * 40
@@ -82,13 +83,14 @@ class TestPacote(unittest.TestCase):
             app.GOOGLE_CLIENT_SECRET = "segredo"
             app.GOOGLE_REDIRECT_URI = "https://plataforma.andrefernandescorretor.com.br/auth/google/callback"
             app.EMAILS_AUTORIZADOS = "andre@exemplo.com"
+            app.DATABASE_URL = "postgresql://usuario:segredo@db.exemplo.com:5432/plataforma"
             app.validar_config()  # não exige PLATAFORMA_SENHA
             app.GOOGLE_REDIRECT_URI = "http://plataforma.andrefernandescorretor.com.br/auth/google/callback"
             with self.assertRaises(SystemExit):
                 app.validar_config()
         finally:
             (app.PRODUCAO, app.PUBLIC_HOST, app.SEGREDO, app.GOOGLE_CLIENT_ID,
-             app.GOOGLE_CLIENT_SECRET, app.GOOGLE_REDIRECT_URI, app.EMAILS_AUTORIZADOS) = original
+             app.GOOGLE_CLIENT_SECRET, app.GOOGLE_REDIRECT_URI, app.EMAILS_AUTORIZADOS, app.DATABASE_URL) = original
 
     def test_identidade_autorizada_nao_autorizada_e_nao_verificada(self):
         token = {"access_token": "mock", "token_type": "Bearer", "id_token": id_token("nonce-1")}
@@ -116,11 +118,84 @@ class TestPacote(unittest.TestCase):
         js = (Path(app.BASE) / "static" / "app.js").read_text(encoding="utf-8")
         for termo in ("Exportar só peça aprovada pelo Andre", "planejada · rascunho",
                       "Nenhuma conversa registrada", "94 referências",
-                      "Miniatura real ainda não enviada ao servidor",
-                      "opção(ões) encontradas de 720", "Página ${paginaBiblia + 1} de ${paginas}",
+                      "Original privado ainda não sincronizado",
+                      "opção(ões) encontradas de 720", "Página ${pagina+1} de ${paginas}",
                       "Detalhe da peça", "Legenda ainda não preenchida"):
             self.assertIn(termo, js)
-        self.assertIn('aprovada ? "" : `<button data-status=', js)
+        self.assertIn('aprovada(p)?"":`<button data-status=', js)
+
+
+    def test_producao_sem_postgres_falha_fechada(self):
+        for url in ("", "sqlite:///tmp/x.db", "postgresql://sem-usuario/db", "https://exemplo.com/db"):
+            self.assertFalse(app.database_url_valida(url))
+            st = app.infraestrutura_status(url, producao=True)
+            self.assertFalse(st["ok"]); self.assertTrue(st["infraestrutura_pendente"])
+            self.assertEqual(st["persistencia"], "indisponivel")
+            with self.assertRaises(app.BancoIndisponivel):
+                app.Banco(url, producao=True)
+        self.assertTrue(app.database_url_valida("postgresql://usuario:segredo@db.exemplo.com:5432/plataforma"))
+
+    def test_schema_backup_e_peca_teste_sobrevive_nova_instancia(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            caminho = str(Path(tmp) / "estado.db")
+            banco = app.Banco("", caminho=caminho, producao=False)
+            estado = app.estado_padrao()
+            estado["pecas"].append({"id": "teste1", "titulo": "Peça de teste de persistência", "status": "rascunho", "teste": True})
+            banco.set("estado", estado)
+            # Nova instância simula processo após redeploy no mesmo banco durável.
+            banco2 = app.Banco("", caminho=caminho, producao=False)
+            self.assertEqual(banco2.saude()["schema_versao"], app.SCHEMA_VERSAO)
+            self.assertEqual(banco2.get("estado", {})["pecas"][0]["id"], "teste1")
+            backup = app.exportar_backup(banco2)
+            banco3 = app.Banco("", caminho=str(Path(tmp) / "restaurado.db"), producao=False)
+            restaurado = app.restaurar_backup(banco3, backup)
+            self.assertTrue(restaurado["pecas"][0]["teste"])
+            with self.assertRaises(ValueError):
+                app.restaurar_backup(banco3, {"formato": "errado"})
+
+    def test_postgres_mock_schema_crud_e_redeploy(self):
+        compartilhado = {"estado": {}, "migrations": {}, "audit": []}
+        class Cursor:
+            def __init__(self): self.row = None
+            def fetchone(self): return self.row
+        class Conn:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def execute(self, sql, params=()):
+                cur = Cursor(); q = " ".join(sql.split()).lower()
+                if q.startswith("insert into schema_migrations"):
+                    compartilhado["migrations"].setdefault(params[0], params[1])
+                elif q.startswith("insert into estado"):
+                    compartilhado["estado"][params[0]] = params[1]
+                elif q.startswith("select valor from estado"):
+                    valor = compartilhado["estado"].get(params[0])
+                    cur.row = (valor,) if valor is not None else None
+                elif q.startswith("select max(versao)"):
+                    cur.row = (max(compartilhado["migrations"]),)
+                elif q.startswith("insert into audit_logs"):
+                    compartilhado["audit"].append(params)
+                return cur
+        fake = types.ModuleType("psycopg"); fake.connect = lambda url, connect_timeout=5: Conn()
+        url = "postgresql://usuario:segredo@db.exemplo.com:5432/plataforma"
+        with patch.dict(sys.modules, {"psycopg": fake}):
+            banco = app.Banco(url, producao=True)
+            estado = app.estado_padrao(); estado["pecas"].append({"id": "pg1", "titulo": "Teste Postgres", "teste": True, "status": "rascunho"})
+            banco.set("estado", estado); banco.auditar("teste", "andre@exemplo.com", "sem sensivel")
+            banco2 = app.Banco(url, producao=True)  # novo processo/redeploy simulado
+            self.assertEqual(banco2.saude(), {"ok": True, "persistencia": "postgres", "schema_versao": app.SCHEMA_VERSAO, "infraestrutura_pendente": False})
+            self.assertEqual(banco2.get("estado", {})["pecas"][0]["id"], "pg1")
+            self.assertEqual(len(compartilhado["audit"]), 1)
+
+    def test_interface_p1_dez_areas_e_design(self):
+        html = (Path(app.BASE) / "static" / "index.html").read_text(encoding="utf-8")
+        js = (Path(app.BASE) / "static" / "app.js").read_text(encoding="utf-8")
+        css = (Path(app.BASE) / "static" / "style.css").read_text(encoding="utf-8")
+        for aba in ("hoje", "criar", "calendario", "biblioteca", "imagens", "conversas", "agencia", "resultados", "marca", "compliance"):
+            self.assertIn(f'data-aba="{aba}"', html); self.assertIn(f'data-painel="{aba}"', html)
+        for termo in ("O que precisa avançar para vender hoje?", "Infraestrutura pendente", "Miniatura autenticada", "Estoque criativo pesquisável", "Seleção estratégica", "Sem número inventado", "Peça de teste de persistência"):
+            self.assertIn(termo, js)
+        for termo in ("#17212B", "#F7F7F4", "#F4B52C", "232px", "@media(max-width:900px)", "position:fixed"):
+            self.assertIn(termo, css)
 
     def test_estado_oauth(self):
         state, nonce, cookie = app.criar_estado_oauth()
@@ -220,6 +295,21 @@ class TestHttpOAuth(unittest.TestCase):
         self.assertEqual(aprovada["aprovado_por"], "andre@exemplo.com"); self.assertTrue(aprovada["exportavel"])
         status, _, body = self.req("POST", "/api/pecas/exportar", h, json.dumps({"id": peca["id"]}))
         self.assertEqual(status, 200); self.assertEqual(json.loads(body)["pacote"]["legenda"], "Legenda real")
+
+
+    def test_healthz_degradado_sem_postgres_e_escrita_bloqueada(self):
+        original = (app.PRODUCAO, app.DATABASE_URL, app.BANCO)
+        try:
+            app.PRODUCAO = True; app.DATABASE_URL = ""; app.BANCO = None
+            status, _, body = self.req("GET", "/healthz")
+            dados = json.loads(body)
+            self.assertEqual(status, 503); self.assertFalse(dados["ok"])
+            self.assertEqual(dados["persistencia"], "indisponivel"); self.assertTrue(dados["infraestrutura_pendente"])
+        finally:
+            app.PRODUCAO, app.DATABASE_URL, app.BANCO = original
+
+    def test_miniatura_exige_login(self):
+        self.assertEqual(self.req("GET", "/api/imagens/0/miniatura.svg")[0], 401)
 
     def test_callback_state_invalido_e_nao_autorizado(self):
         app._tentativas.clear()

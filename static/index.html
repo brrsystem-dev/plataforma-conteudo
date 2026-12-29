@@ -7,38 +7,52 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<div id="carregando" class="carregando" role="status" aria-live="polite">
+  <div class="marca-carregando">AF</div><p>Carregando sua mesa de trabalho…</p><div class="skeleton"></div>
+</div>
 <div id="login" class="login hidden">
-  <div class="login-card">
-    <h1>Plataforma de Conteúdo</h1>
-    <p>Ferramenta pessoal. Nada publica sem aprovação.</p>
+  <section class="login-card" aria-labelledby="login-titulo">
+    <p class="eyebrow">André Fernandes — Inteligência Imobiliária</p>
+    <h1 id="login-titulo">Da ideia à próxima conversa.</h1>
+    <p>Ferramenta pessoal de conteúdo e vendas. Nada publica sem aprovação.</p>
     <p>Acesso somente com o Gmail autorizado.</p>
     <a class="botao-google" href="/auth/google/login">Entrar com Google</a>
-    <p id="login-erro" class="erro"></p>
-  </div>
+    <p id="login-erro" class="erro" role="alert"></p>
+  </section>
 </div>
-
-<div id="app" class="hidden">
-  <header>
-    <strong>André Fernandes — Inteligência Imobiliária</strong>
-    <span id="usuario" class="selo"></span> <span id="persistencia" class="selo"></span> <button id="logout" type="button">Sair</button>
-  </header>
-  <nav id="nav">
-    <button data-aba="hoje" class="ativa">Hoje</button>
-    <button data-aba="criar">Criar</button>
-    <button data-aba="conversas">Conversas</button>
-    <button data-aba="biblioteca">Biblioteca</button>
-    <button data-aba="imagens">Imagens</button>
-    <button data-aba="agencia">Agência 360</button>
-  </nav>
-  <section id="conflitos" class="conflitos"></section>
-  <main>
-    <section data-painel="hoje"></section>
-    <section data-painel="criar" class="hidden"></section>
-    <section data-painel="conversas" class="hidden"></section>
-    <section data-painel="biblioteca" class="hidden"></section>
-    <section data-painel="imagens" class="hidden"></section>
-    <section data-painel="agencia" class="hidden"></section>
-  </main>
+<div id="app" class="app hidden">
+  <aside id="sidebar" class="sidebar" aria-label="Áreas da plataforma">
+    <div class="brand"><span class="brand-mark">AF</span><div class="brand-texto"><strong>André Fernandes</strong><small>Inteligência Imobiliária</small></div></div>
+    <button id="recolher" class="recolher" type="button" aria-label="Recolher menu" aria-expanded="true">‹</button>
+    <nav id="nav" aria-label="Navegação principal">
+      <button data-aba="hoje" class="ativa"><span>Hoje</span></button>
+      <button data-aba="criar"><span>Criar</span></button>
+      <button data-aba="calendario"><span>Calendário</span></button>
+      <button data-aba="biblioteca"><span>Biblioteca</span></button>
+      <button data-aba="imagens"><span>Imagens</span></button>
+      <button data-aba="conversas"><span>Conversas</span></button>
+      <button data-aba="agencia"><span>Agência 360</span></button>
+      <button data-aba="resultados"><span>Resultados</span></button>
+      <button data-aba="marca"><span>Marca</span></button>
+      <button data-aba="compliance"><span>Compliance</span></button>
+    </nav>
+    <p class="sidebar-nota">São Paulo inteira.<br>Peça limpa, cor livre.</p>
+  </aside>
+  <div class="shell">
+    <header class="topbar">
+      <div><strong id="titulo-area">Hoje</strong><small>Conteúdo que vira conversa, visita e venda</small></div>
+      <div class="top-acoes"><span id="persistencia" class="selo"></span><span id="usuario" class="usuario"></span><button id="logout" type="button">Sair</button></div>
+    </header>
+    <div id="infra-aviso" class="infra hidden" role="alert"></div>
+    <div id="erro-global" class="erro-global hidden" role="alert"></div>
+    <main id="main">
+      <section data-painel="hoje"></section><section data-painel="criar" class="hidden"></section>
+      <section data-painel="calendario" class="hidden"></section><section data-painel="biblioteca" class="hidden"></section>
+      <section data-painel="imagens" class="hidden"></section><section data-painel="conversas" class="hidden"></section>
+      <section data-painel="agencia" class="hidden"></section><section data-painel="resultados" class="hidden"></section>
+      <section data-painel="marca" class="hidden"></section><section data-painel="compliance" class="hidden"></section>
+    </main>
+  </div>
 </div>
 <script src="/app.js"></script>
 </body>

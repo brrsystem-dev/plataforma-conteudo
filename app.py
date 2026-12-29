@@ -1,13 +1,15 @@
 """Plataforma de Conteúdo André Fernandes — ferramenta pessoal, uso único.
 
-Stack: Python (biblioteca padrão) + SQLite local ou Postgres via DATABASE_URL.
+Stack: Python (biblioteca padrão) + Postgres obrigatório em produção; SQLite só desenvolvimento/teste local.
 Nada publica, nada envia, nada gasta. Publicação só manual, com aprovação do Andre.
 
 Segurança:
 - Login somente Google OAuth, com e-mail verificado e presente em
   EMAILS_AUTORIZADOS. Não existe senha própria da plataforma.
-- Em produção, segredo forte, credenciais Google, redirect HTTPS exato e
-  lista de e-mails são obrigatórios: o servidor não sobe sem eles.
+- Em produção, segredo forte, credenciais Google, redirect HTTPS exato,
+  lista de e-mails e DATABASE_URL Postgres válida são obrigatórios. Sem
+  banco válido, sobe só em modo degradado: aviso/healthz 503 e nenhuma
+  escrita ou exportação; nunca há fallback SQLite silencioso.
 - State e nonce validados; code trocado no endpoint Google e identidade
   conferida no userinfo via TLS. Sessão HttpOnly, SameSite=Strict, Secure em
   produção, HMAC e validade de 12 horas. CSRF nas escritas.
@@ -62,23 +64,79 @@ CONFLITOS = [
 ]
 
 # ---------------------------------------------------------------- persistência
-class Banco:
-    """Estado do usuário (peças, conversas, métricas) em tabela chave/valor JSON.
+SCHEMA_VERSAO = 2
+MIGRACOES = [
+    (1, "estado chave/valor"),
+    (2, "auditoria e versao de schema"),
+]
 
-    Postgres quando DATABASE_URL existe (driver psycopg, gratuito);
-    SQLite local caso contrário. Em produção sem DATABASE_URL o SQLite pode
-    zerar a cada deploy no Render Free: o relatório de deploy trata disso.
+
+class BancoIndisponivel(RuntimeError):
+    """Persistência indisponível sem expor URL, credencial ou dado sensível."""
+
+
+def database_url_valida(url):
+    """Aceita somente URL Postgres completa; não devolve nem registra a URL."""
+    try:
+        u = urlparse((url or "").strip())
+        return bool(
+            u.scheme in {"postgres", "postgresql"}
+            and u.hostname and u.username and u.path.strip("/")
+            and not u.fragment
+        )
+    except (ValueError, AttributeError):
+        return False
+
+
+def infraestrutura_status(url=None, producao=None):
+    url = DATABASE_URL if url is None else url
+    producao = PRODUCAO if producao is None else producao
+    if producao and not database_url_valida(url):
+        return {
+            "ok": False,
+            "persistencia": "indisponivel",
+            "infraestrutura_pendente": True,
+            "aviso": "Infraestrutura pendente: configure DATABASE_URL Postgres válida no Render. Escrita e exportação bloqueadas; nenhum fallback SQLite em produção.",
+        }
+    return {
+        "ok": True,
+        "persistencia": "postgres" if database_url_valida(url) else "sqlite-dev",
+        "infraestrutura_pendente": False,
+        "aviso": "",
+    }
+
+
+class Banco:
+    """Estado JSON com schema idempotente.
+
+    Produção exige Postgres. SQLite existe somente para desenvolvimento e
+    testes locais explicitamente fora de produção.
     """
 
-    def __init__(self, url="", caminho=None):
-        self.url = url
-        self.caminho = caminho or os.getenv("PLATAFORMA_DB", str(BASE / "plataforma.db"))
+    def __init__(self, url="", caminho=None, producao=None):
+        self.url = (url or "").strip()
+        self.producao = PRODUCAO if producao is None else producao
+        self.caminho = caminho or env_limpa("PLATAFORMA_DB", str(BASE / "plataforma.db"))
+        if self.producao and not database_url_valida(self.url):
+            raise BancoIndisponivel("DATABASE_URL Postgres válida é obrigatória em produção.")
+        if self.url and not database_url_valida(self.url):
+            raise BancoIndisponivel("DATABASE_URL inválida; esperado Postgres.")
         self._init()
+
+    @property
+    def tipo(self):
+        return "postgres" if self.url else "sqlite-dev"
 
     def _conn(self):
         if self.url:
-            import psycopg  # dependência gratuita, só exigida com DATABASE_URL
-            return psycopg.connect(self.url)
+            try:
+                import psycopg
+            except ImportError as exc:
+                raise BancoIndisponivel("Driver Postgres indisponível.") from exc
+            try:
+                return psycopg.connect(self.url, connect_timeout=5)
+            except Exception as exc:
+                raise BancoIndisponivel("Postgres indisponível.") from exc
         conn = sqlite3.connect(self.caminho)
         conn.row_factory = sqlite3.Row
         return conn
@@ -88,22 +146,85 @@ class Banco:
         return "%s" if self.url else "?"
 
     def _init(self):
-        with self._conn() as c:
-            c.execute("CREATE TABLE IF NOT EXISTS estado (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)")
+        try:
+            with self._conn() as c:
+                c.execute("CREATE TABLE IF NOT EXISTS estado (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)")
+                c.execute("CREATE TABLE IF NOT EXISTS schema_migrations (versao INTEGER PRIMARY KEY, descricao TEXT NOT NULL, aplicada_em TEXT NOT NULL)")
+                c.execute("CREATE TABLE IF NOT EXISTS audit_logs (id INTEGER PRIMARY KEY, evento TEXT NOT NULL, ator TEXT NOT NULL, detalhe TEXT NOT NULL, criado_em TEXT NOT NULL)" if not self.url else "CREATE TABLE IF NOT EXISTS audit_logs (id BIGSERIAL PRIMARY KEY, evento TEXT NOT NULL, ator TEXT NOT NULL, detalhe TEXT NOT NULL, criado_em TEXT NOT NULL)")
+                agora = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+                for versao, descricao in MIGRACOES:
+                    c.execute(
+                        f"INSERT INTO schema_migrations (versao, descricao, aplicada_em) VALUES ({self.ph},{self.ph},{self.ph}) ON CONFLICT(versao) DO NOTHING",
+                        (versao, descricao, agora),
+                    )
+        except BancoIndisponivel:
+            raise
+        except Exception as exc:
+            raise BancoIndisponivel("Falha ao preparar schema de persistência.") from exc
+
+    def saude(self):
+        try:
+            with self._conn() as c:
+                c.execute("SELECT 1")
+                cur = c.execute("SELECT MAX(versao) FROM schema_migrations")
+                versao = cur.fetchone()[0]
+            return {"ok": versao == SCHEMA_VERSAO, "persistencia": self.tipo,
+                    "schema_versao": versao, "infraestrutura_pendente": versao != SCHEMA_VERSAO}
+        except Exception:
+            return {"ok": False, "persistencia": "indisponivel",
+                    "schema_versao": None, "infraestrutura_pendente": True}
 
     def get(self, chave, padrao):
-        with self._conn() as c:
-            cur = c.execute(f"SELECT valor FROM estado WHERE chave={self.ph}", (chave,))
-            row = cur.fetchone()
-        if not row:
-            return padrao
-        return json.loads(row[0])
+        try:
+            with self._conn() as c:
+                cur = c.execute(f"SELECT valor FROM estado WHERE chave={self.ph}", (chave,))
+                row = cur.fetchone()
+        except BancoIndisponivel:
+            raise
+        except Exception as exc:
+            raise BancoIndisponivel("Falha ao ler persistência.") from exc
+        return padrao if not row else json.loads(row[0])
 
     def set(self, chave, valor):
         sql = (f"INSERT INTO estado (chave, valor) VALUES ({self.ph},{self.ph}) "
-               f"ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor")
-        with self._conn() as c:
-            c.execute(sql, (chave, json.dumps(valor, ensure_ascii=False)))
+               "ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor")
+        try:
+            with self._conn() as c:
+                c.execute(sql, (chave, json.dumps(valor, ensure_ascii=False)))
+        except BancoIndisponivel:
+            raise
+        except Exception as exc:
+            raise BancoIndisponivel("Falha ao gravar persistência.") from exc
+
+    def auditar(self, evento, ator, detalhe):
+        # Somente metadado operacional curto; nunca token, documento ou payload.
+        try:
+            with self._conn() as c:
+                c.execute(
+                    f"INSERT INTO audit_logs (evento, ator, detalhe, criado_em) VALUES ({self.ph},{self.ph},{self.ph},{self.ph})",
+                    (str(evento)[:60], str(ator)[:120], str(detalhe)[:200],
+                     time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())),
+                )
+        except Exception:
+            pass
+
+
+def exportar_backup(banco_obj):
+    """Backup lógico do estado, sem URL/segredo. Arquivo deve ficar privado."""
+    return {
+        "formato": "plataforma-conteudo-backup-v1",
+        "schema_versao": SCHEMA_VERSAO,
+        "exportado_em": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "estado": normalizar_estado(banco_obj.get("estado", estado_padrao())),
+    }
+
+
+def restaurar_backup(banco_obj, backup):
+    if not isinstance(backup, dict) or backup.get("formato") != "plataforma-conteudo-backup-v1":
+        raise ValueError("Formato de backup inválido.")
+    estado = normalizar_estado(backup.get("estado") or {})
+    banco_obj.set("estado", estado)
+    return estado
 
 
 def estado_padrao():
@@ -129,11 +250,14 @@ def normalizar_estado(estado):
         peca.setdefault("origem", "manual")
         peca.setdefault("status", "rascunho")
         peca.setdefault("teste", False)
+        peca.setdefault("versao", 1)
+        peca.setdefault("aprovado_em", "")
+        peca.setdefault("aprovacao_hash", "")
         if peca["status"] == "aprovada" and not peca.get("aprovado_por"):
             peca["status"] = "rascunho"
             peca["teste"] = True
             peca["origem"] = (str(peca["origem"]) + " · legado sem autoria de aprovação")[:120]
-        peca["exportavel"] = peca["status"] == "aprovada" and bool(peca.get("aprovado_por"))
+        peca["exportavel"] = peca["status"] == "aprovada" and bool(peca.get("aprovado_por")) and bool(peca.get("aprovacao_hash"))
         pecas.append(peca)
     estado["pecas"] = pecas
     estado.setdefault("conversas", [])
@@ -309,13 +433,36 @@ def registrar_falha_login(ip):
 
 # ----------------------------------------------------------------------- HTTP
 BANCO = None  # inicializado em main(); testes injetam o próprio
+BANCO_ERRO = ""
 
 
 def banco():
-    global BANCO
+    global BANCO, BANCO_ERRO
     if BANCO is None:
-        BANCO = Banco(DATABASE_URL)
+        try:
+            BANCO = Banco(DATABASE_URL)
+            BANCO_ERRO = ""
+        except BancoIndisponivel as exc:
+            BANCO_ERRO = str(exc)
+            return None
     return BANCO
+
+
+def status_persistencia():
+    cfg = infraestrutura_status()
+    if not cfg["ok"]:
+        return cfg
+    b = banco()
+    if b is None:
+        return {"ok": False, "persistencia": "indisponivel", "infraestrutura_pendente": True,
+                "aviso": "Infraestrutura pendente: Postgres indisponível. Escrita e exportação bloqueadas."}
+    saude = b.saude()
+    if not saude["ok"]:
+        return {"ok": False, "persistencia": "indisponivel", "infraestrutura_pendente": True,
+                "aviso": "Infraestrutura pendente: schema Postgres não confirmado. Escrita e exportação bloqueadas.",
+                "schema_versao": saude.get("schema_versao")}
+    return {"ok": True, "persistencia": saude["persistencia"], "infraestrutura_pendente": False,
+            "aviso": "", "schema_versao": saude["schema_versao"]}
 
 
 class App(BaseHTTPRequestHandler):
@@ -372,8 +519,12 @@ class App(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/healthz":
-            return self.reply({"ok": True, "producao": PRODUCAO,
-                               "persistencia": "postgres" if DATABASE_URL else "sqlite"})
+            st = status_persistencia()
+            return self.reply({"ok": st["ok"], "producao": PRODUCAO,
+                               "persistencia": st["persistencia"],
+                               "infraestrutura_pendente": st["infraestrutura_pendente"],
+                               "schema_versao": st.get("schema_versao")},
+                              200 if st["ok"] else 503)
         if not self._host_ok():
             return self.reply({"error": "Host não permitido."}, 403)
         if path == "/auth/google/login":
@@ -411,15 +562,37 @@ class App(BaseHTTPRequestHandler):
         if path in arquivos:
             nome, mime = arquivos[path]
             return self.reply((STATIC / nome).read_bytes(), 200, mime)
+        m = re.fullmatch(r"/api/imagens/(\d+)/miniatura\.svg", path)
+        if m:
+            if not self._auth():
+                return self.reply({"error": "Faça login."}, 401)
+            galeria = carregar_base().get("galeria", [])
+            idx = int(m.group(1))
+            if idx >= len(galeria):
+                return self.reply({"error": "Imagem não encontrada."}, 404)
+            item = galeria[idx]
+            categoria = re.sub(r"[^A-Za-zÀ-ÿ0-9 -]", "", str(item.get("categoria", "ativo")))[:40]
+            iniciais = "".join(p[0] for p in categoria.replace("-", " ").split()[:2]).upper() or "AF"
+            svg = (f"<svg xmlns='http://www.w3.org/2000/svg' width='640' height='800' viewBox='0 0 640 800'>"
+                   f"<rect width='640' height='800' fill='#17212B'/><rect x='36' y='36' width='568' height='728' fill='none' stroke='#F4B52C' stroke-width='6'/>"
+                   f"<text x='64' y='360' font-family='Arial' font-size='150' font-weight='700' fill='#F7F7F4'>{iniciais}</text>"
+                   f"<text x='64' y='450' font-family='Arial' font-size='34' fill='#F4B52C'>{categoria}</text>"
+                   f"<text x='64' y='690' font-family='Arial' font-size='25' fill='#F7F7F4'>Miniatura autenticada</text>"
+                   f"<text x='64' y='728' font-family='Arial' font-size='21' fill='#CBD5E1'>Original privado ainda não sincronizado</text></svg>")
+            return self.reply(svg.encode(), 200, "image/svg+xml")
         if path == "/api/state":
             if not self._auth():
                 return self.reply({"error": "Faça login."}, 401)
             base = carregar_base()
-            estado = normalizar_estado(banco().get("estado", estado_padrao()))
+            st = status_persistencia()
+            estado = normalizar_estado(banco().get("estado", estado_padrao())) if st["ok"] else estado_padrao()
             return self.reply({"base": base, "estado": estado, "conflitos": CONFLITOS,
                                "csrf": csrf_da_sessao(self._token()),
                                "usuario": email_da_sessao(self._token()),
-                               "persistencia": "postgres" if DATABASE_URL else "sqlite"})
+                               "persistencia": st["persistencia"],
+                               "infraestrutura_pendente": st["infraestrutura_pendente"],
+                               "aviso_infraestrutura": st["aviso"],
+                               "schema_versao": st.get("schema_versao")})
         return self.reply({"error": "Não encontrado."}, 404)
 
     def do_POST(self):
@@ -445,6 +618,9 @@ class App(BaseHTTPRequestHandler):
             cookie = "sessao=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0" + ("; Secure" if PRODUCAO else "")
             return self.reply({"ok": True}, extra={"Set-Cookie": cookie})
 
+        st = status_persistencia()
+        if not st["ok"]:
+            return self.reply({"error": st["aviso"], "infraestrutura_pendente": True}, 503)
         estado = normalizar_estado(banco().get("estado", estado_padrao()))
         if path == "/api/pecas":
             peca = {"id": secrets.token_hex(6), "titulo": str(d.get("titulo", ""))[:200],
@@ -456,7 +632,7 @@ class App(BaseHTTPRequestHandler):
                     "direcao": str(d.get("direcao", ""))[:2000],
                     "legenda": str(d.get("legenda", ""))[:2000],
                     "status": "rascunho", "teste": bool(d.get("teste", False)),
-                    "aprovado_por": "", "exportavel": False}
+                    "aprovado_por": "", "aprovado_em": "", "aprovacao_hash": "", "versao": 1, "exportavel": False}
             if not peca["titulo"]:
                 return self.reply({"error": "Título obrigatório."}, 400)
             estado["pecas"].append(peca)
@@ -470,17 +646,20 @@ class App(BaseHTTPRequestHandler):
             peca["status"] = novo  # publicar aqui só registra; nada sai da plataforma
             if novo == "aprovada":
                 peca["aprovado_por"] = email_da_sessao(self._token())
+                peca["aprovado_em"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+                canonico = json.dumps({k: peca.get(k, "") for k in ("id", "titulo", "formato", "data", "cta", "ativo", "legenda", "direcao", "versao")}, ensure_ascii=False, sort_keys=True)
+                peca["aprovacao_hash"] = hashlib.sha256(canonico.encode()).hexdigest()
                 peca["teste"] = False
             elif novo == "rascunho":
-                peca["aprovado_por"] = ""
-            peca["exportavel"] = novo == "aprovada" and bool(peca.get("aprovado_por"))
+                peca["aprovado_por"] = ""; peca["aprovado_em"] = ""; peca["aprovacao_hash"] = ""
+            peca["exportavel"] = novo == "aprovada" and bool(peca.get("aprovado_por")) and bool(peca.get("aprovacao_hash"))
         elif path == "/api/pecas/exportar":
             peca = next((p for p in estado["pecas"] if p["id"] == d.get("id")), None)
             if not peca:
                 return self.reply({"error": "Peça não encontrada."}, 404)
-            if peca.get("status") != "aprovada" or not peca.get("aprovado_por"):
+            if peca.get("status") != "aprovada" or not peca.get("aprovado_por") or not peca.get("aprovacao_hash"):
                 return self.reply({"error": "Exportação bloqueada: só peça aprovada pelo Andre pode ser exportada."}, 403)
-            pacote = {k: peca.get(k, "") for k in ("id", "titulo", "formato", "data", "cta", "ativo", "legenda", "direcao", "status", "aprovado_por")}
+            pacote = {k: peca.get(k, "") for k in ("id", "titulo", "formato", "data", "cta", "ativo", "legenda", "direcao", "status", "aprovado_por", "aprovado_em", "aprovacao_hash", "versao")}
             return self.reply({"ok": True, "pacote": pacote,
                                "regra": "Exportar só peça aprovada pelo Andre. Nada foi publicado."})
         elif path == "/api/conversas":
@@ -501,15 +680,16 @@ class App(BaseHTTPRequestHandler):
         else:
             return self.reply({"error": "Não encontrado."}, 404)
         banco().set("estado", estado)
+        banco().auditar(path, email_da_sessao(self._token()), "escrita autorizada")
         return self.reply({"ok": True, "estado": estado})
 
 
 def main():
     validar_config()
-    banco()
+    st = status_persistencia()
     bind = "0.0.0.0" if PRODUCAO else "127.0.0.1"
     print(f"Plataforma em {bind}:{PORT} producao={PRODUCAO} "
-          f"persistencia={'postgres' if DATABASE_URL else 'sqlite'}", flush=True)
+          f"persistencia={st['persistencia']} infraestrutura_pendente={st['infraestrutura_pendente']}", flush=True)
     ThreadingHTTPServer((bind, PORT), App).serve_forever()
 
 
