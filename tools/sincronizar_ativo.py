@@ -33,8 +33,8 @@ def main():
         raise SystemExit("DATABASE_URL Postgres válida ausente no ambiente seguro.")
     bruto = Path(args.arquivo).read_bytes()
     miniatura, largura, altura = app.gerar_miniatura_webp(bruto)
-    ativo_id = "ativo-" + hashlib.sha256(bruto).hexdigest()[:12]
-    metadados = {"id": ativo_id, "nome": args.nome[:160], "categoria": args.categoria[:60],
+    ativo_id = app._id_ativo(bruto, Path(args.arquivo).name)
+    metadados = {"id": ativo_id, "nome": args.nome[:160], "arquivo": Path(args.arquivo).name[:180], "categoria": args.categoria[:60],
                  "origem": args.origem[:200],
                  "direitos_confirmados": bool(args.direitos_confirmados),
                  "original_sha256": hashlib.sha256(bruto).hexdigest(),

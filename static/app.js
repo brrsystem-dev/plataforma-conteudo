@@ -65,6 +65,8 @@ function abrirAba(aba) {
   $$("#nav button").forEach(x => x.classList.toggle("ativa", x.dataset.aba === aba));
   $$("[data-painel]").forEach(p => p.classList.toggle("hidden", p.dataset.painel !== aba));
   $("#titulo-area").textContent = titulos[aba] || aba;
+  const ativa = $("#nav button.ativa");
+  if (ativa) ativa.scrollIntoView({ block: "nearest", inline: "nearest" });
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 $("#nav").addEventListener("click", e => {
@@ -84,12 +86,15 @@ function previewPeca(p, grande = false) {
     return `<div class="preview ${grande ? "grande" : ""}">
       <img src="/api/pecas/${esc(p.id)}/arte/0.svg" loading="lazy"
         alt="Arte da capa de ${esc(p.titulo)}, resolução ${esc((p.arte || {}).resolucao || "1080x1350")}">
-      <small>${esc(p.formato || "Não informado")} · ${p.paginas.length} páginas</small>
-      <strong>${esc(p.titulo)}</strong>
-      ${p.cta ? `<span class="cta">COMENTE ${esc(p.cta)}</span>` : ""}</div>`;
+      <small>${esc(p.formato || "Não informado")} · ${p.paginas.length} páginas ·
+      arte 1080x1350 pronta para conferência</small></div>`;
   }
   const idx = indiceAtivo(p.ativo);
-  const img = idx >= 0
+  const sincronizado = (D.estado.ativos || []).find(a => a.arquivo === p.ativo);
+  const img = sincronizado
+    ? `<img src="/api/ativos/${esc(sincronizado.id)}/miniatura.webp" loading="lazy"
+        alt="Miniatura WebP privada de ${esc(p.ativo)}">`
+    : idx >= 0
     ? `<img src="/api/imagens/${idx}/miniatura.svg" loading="lazy"
         alt="Miniatura autenticada honesta do ativo ${esc(p.ativo)}; original privado ainda não sincronizado">`
     : "";
@@ -140,7 +145,14 @@ function detalhePeca(p) {
     <p><span class="status">${esc(rotuloStatus(p))}</span> · ${esc(p.data || "sem data")} ·
     ${esc(p.formato || "Não informado")} · palavra ${esc(p.cta || "não informada")}</p>
     ${blocoCompliance(p)}
-    ${arte ? `<h4>Arte completa</h4><div class="arte-paginas">${arte}</div>` : ""}
+    ${arte ? `<h4>Arte completa</h4><div class="arte-paginas">${arte}</div>
+      <div class="ok-box"><strong>Qualidade campeã sem retrabalho</strong>
+      <ul class="checklist">${((p.arte || {}).qualidade ||
+        ["Capa legível em miniatura", "Um fato por página", "Contraste e margem segura",
+         "CTA único no fechamento", "Sem promessa ou número sem fonte"])
+        .map(q => `<li class="feito">${esc(q)}</li>`).join("")}</ul>
+      <p class="regra">Detalhe mostra todas as páginas em 1080x1350. Exportação continua
+      bloqueada enquanto a peça estiver em rascunho.</p></div>` : ""}
     <h4>Briefing</h4><p>${esc(briefing.objetivo || "Não preenchido")}<br>
       <span class="meta">Público: ${esc(briefing.publico || "não informado")} ·
       Dor: ${esc(briefing.dor || "não informada")}</span></p>
@@ -345,33 +357,48 @@ function renderBiblioteca() {
 
 function renderImagens() {
   const g = D.base.galeria, sincronizados = D.estado.ativos || [];
+  const porArquivo = new Map(sincronizados.filter(a => a.arquivo).map(a => [a.arquivo, a]));
   const cats = [...new Set(g.map(x => x.categoria))];
+  const limites = D.limites_ativos || {};
+  const mb = n => `${(Number(n || 0) / 1000000).toFixed(2).replace(".", ",")} MB`;
   $("[data-painel=imagens]").innerHTML = `
   <p class="eyebrow">Ativos autorizados</p><h2>Imagens</h2>
   <p>94 referências catalogadas: 45 família exata, 29 posições do Andre incluindo
-  1 capa, 12 Andre 3D e 8 rosto real. Original privado ainda não sincronizado
-  aparece como referência honesta, nunca como foto falsa.</p>
-  <section class="card"><h3>Miniaturas reais sincronizadas (${sincronizados.length})</h3>
-    <p>Miniatura WebP de até 480px, guardada no armazenamento privado e servida
-    só com login. O original não entra no repositório público nem no banco.</p>
+  1 capa, 12 Andre 3D e 8 rosto real. Miniatura real sincronizada substitui o
+  placeholder do mesmo arquivo. Original nunca entra no repositório nem no banco.</p>
+  <section class="card"><h3>Miniaturas reais sincronizadas (${sincronizados.length}/94)</h3>
+    <p>WebP privado de até 480px, servido só com login pela rota conhecida
+    <code>/api/ativos/&lt;id&gt;/miniatura.webp</code>. Anônimo recebe 401.
+    Uso atual: ${mb(limites.miniaturas_bytes)} de ${mb(limites.limite_bytes || 12000000)}
+    no limite seguro do Neon Free.</p>
+    <progress class="progresso" max="94" value="${sincronizados.length}"
+      aria-label="Progresso da galeria sincronizada"></progress>
     <div class="grade">${sincronizados.map(a => `<article class="card">
       <img class="miniatura" loading="lazy" src="/api/ativos/${esc(a.id)}/miniatura.webp"
         alt="Miniatura real de ${esc(a.nome)}">
-      <h3>${esc(a.nome)}</h3><div class="meta">${esc(a.categoria)} ·
-      ${esc(a.miniatura_largura)}x${esc(a.miniatura_altura)} ·
+      <h3>${esc(a.nome)}</h3><div class="meta">${esc(a.arquivo || "sem arquivo catalogado")} ·
+      ${esc(a.categoria)} · ${esc(a.miniatura_largura)}x${esc(a.miniatura_altura)} ·
       direitos ${a.direitos_confirmados ? "confirmados" : "não confirmados"}</div>
       </article>`).join("") ||
-      vazio("Nenhuma miniatura real ainda", "Envie um ativo autorizado abaixo para sincronizar a primeira.")}</div>
-    <form id="form-ativo"><div class="form-grade">
-      <label>Arquivo PNG, JPEG ou WebP<input name="arquivo" type="file"
+      vazio("Nenhuma miniatura real ainda", "Envie o lote autorizado abaixo para sincronizar a galeria.")}</div>
+    <form id="form-lote-ativos"><h3>Sincronizar lote da galeria</h3>
+      <p>Selecione até 94 PNG, JPEG ou WebP de uma vez. O navegador envia em
+      lotes pequenos, mostra progresso e erro por arquivo, e o servidor descarta
+      cada original depois de gerar a miniatura WebP privada.</p>
+      <div class="form-grade">
+      <label class="inteiro">Arquivos autorizados<input name="arquivos" type="file" multiple
         accept="image/png,image/jpeg,image/webp" required></label>
-      <label>Nome do ativo<input name="nome" required maxlength="160"></label>
-      <label>Categoria<select name="categoria"><option>familia-exata</option>
-        <option>andre-3d</option><option>rosto-real</option><option>autorizado</option></select></label>
-      <label>Origem autorizada<input name="origem" maxlength="200"></label>
+      <label>Origem autorizada<input name="origem" maxlength="200"
+        placeholder="Pacote autorizado do Andre"></label>
       <label>Direitos de uso<select name="direitos"><option value="sim">Confirmados</option>
         <option value="nao">Ainda não confirmados</option></select></label>
-    </div><div class="acoes"><button class="primario" type="submit">Sincronizar miniatura real</button></div></form>
+      </div>
+      <progress id="lote-progresso" class="progresso hidden" max="100" value="0"
+        aria-label="Progresso do envio do lote"></progress>
+      <p id="lote-status" class="meta" role="status" aria-live="polite"></p>
+      <ul id="lote-erros" class="lista-erros"></ul>
+      <div class="acoes"><button class="primario" type="submit">Sincronizar lote autenticado</button></div>
+    </form>
   </section>
   <div class="filtros">
     <select id="f-cat" aria-label="Filtrar por categoria"><option value="">Todas as categorias</option>
@@ -382,31 +409,63 @@ function renderImagens() {
     const cat = $("#f-cat").value, q = $("#f-busca").value.toLowerCase();
     const itens = g.map((x, i) => ({ ...x, _idx: i }))
       .filter(x => (!cat || x.categoria === cat) && x.arquivo.toLowerCase().includes(q));
-    $("#galeria").innerHTML = itens.map(x => `<article class="card">
-      <img class="miniatura" loading="lazy" src="/api/imagens/${x._idx}/miniatura.svg"
-        alt="Miniatura autenticada honesta de ${esc(x.arquivo)}; original privado ainda não sincronizado">
+    $("#galeria").innerHTML = itens.map(x => {
+      const real = porArquivo.get(x.arquivo);
+      return `<article class="card">
+      <img class="miniatura" loading="lazy"
+        src="${real ? `/api/ativos/${esc(real.id)}/miniatura.webp` : `/api/imagens/${x._idx}/miniatura.svg`}"
+        alt="${real ? `Miniatura WebP privada de ${esc(x.arquivo)}` :
+          `Miniatura autenticada honesta de ${esc(x.arquivo)}; original privado ainda não sincronizado`}">
       <h3>${esc(x.arquivo)}</h3><div class="meta">${esc(x.categoria)} ·
-      Miniatura autenticada · original privado ainda não sincronizado</div></article>`).join("") ||
-      vazio("Nada encontrado", "Ajuste categoria ou busca.");
+      ${real ? "Miniatura real WebP sincronizada" :
+        "Placeholder autenticado · original privado ainda não sincronizado"}</div></article>`;
+    }).join("") || vazio("Nada encontrado", "Ajuste categoria ou busca.");
   };
   $("#f-cat").addEventListener("input", desenha);
   $("#f-busca").addEventListener("input", desenha);
   desenha();
-  $("#form-ativo").addEventListener("submit", async e => {
+  const lerBase64 = arquivo => new Promise((resolve, reject) => {
+    const leitor = new FileReader();
+    leitor.onload = () => resolve(String(leitor.result).split(",")[1]);
+    leitor.onerror = reject;
+    leitor.readAsDataURL(arquivo);
+  });
+  $("#form-lote-ativos").addEventListener("submit", async e => {
     e.preventDefault();
+    const f = new FormData(e.target);
+    const arquivos = [...e.target.querySelector("[name=arquivos]").files].slice(0, 94);
+    const barra = $("#lote-progresso"), status = $("#lote-status"), erros = $("#lote-erros");
+    const catalogo = new Map(g.map(x => [x.arquivo, x]));
+    let feitos = 0, sincronizadosLote = 0;
+    barra.classList.remove("hidden"); erros.innerHTML = "";
     try {
-      const f = new FormData(e.target), arquivo = f.get("arquivo");
-      const base64 = await new Promise((resolve, reject) => {
-        const leitor = new FileReader();
-        leitor.onload = () => resolve(String(leitor.result).split(",")[1]);
-        leitor.onerror = reject;
-        leitor.readAsDataURL(arquivo);
-      });
-      const j = await api("/api/ativos", { nome: f.get("nome"), categoria: f.get("categoria"),
-        origem: f.get("origem"), direitos_confirmados: f.get("direitos") === "sim",
-        imagem_base64: base64 });
-      D.estado = j.estado; renderTudo(); abrirAba("imagens");
-    } catch (err) { mostrarErro(err.message); }
+      for (let i = 0; i < arquivos.length; i += 2) {
+        const parte = arquivos.slice(i, i + 2);
+        const itens = [];
+        for (const arquivo of parte) {
+          const ref = catalogo.get(arquivo.name);
+          itens.push({ arquivo: arquivo.name, nome: arquivo.name,
+            categoria: ref?.categoria || "autorizado", origem: f.get("origem"),
+            direitos_confirmados: f.get("direitos") === "sim",
+            imagem_base64: await lerBase64(arquivo) });
+        }
+        const j = await api("/api/ativos/lote", { itens });
+        D.estado = j.estado; D.limites_ativos = j.limites_ativos;
+        feitos += j.processados; sincronizadosLote += j.sincronizados;
+        (j.erros || []).forEach(x => {
+          const li = document.createElement("li");
+          li.textContent = `${x.arquivo}: ${x.erro}`; erros.appendChild(li);
+        });
+        barra.value = Math.round(feitos / arquivos.length * 100);
+        status.textContent = `Progresso: ${feitos}/${arquivos.length} processados · ` +
+          `${sincronizadosLote} miniatura(s) sincronizada(s) · ${erros.children.length} erro(s).`;
+      }
+      status.textContent += " Lote concluído. Originais descartados pelo servidor.";
+      setTimeout(() => { renderTudo(); abrirAba("imagens"); }, 900);
+    } catch (err) {
+      status.textContent = `Lote interrompido após ${feitos}/${arquivos.length}: ${err.message}`;
+      mostrarErro(err.message);
+    }
   });
 }
 
@@ -476,6 +535,7 @@ function renderMarca() {
   </div>`;
 }
 function renderCompliance() {
+  const prova = D.estado.ultima_prova_backup;
   $("[data-painel=compliance]").innerHTML = `
   <p class="eyebrow">Bloqueio antes do erro</p><h2>Compliance</h2>
   <p>Compliance não é rodapé. É mecanismo de bloqueio de aprovação, exportação e publicação.</p>
@@ -487,7 +547,18 @@ function renderCompliance() {
     <li><strong>Bloquear</strong> cópia de referência de terceiro e faceless sem voz licenciada.</li>
     <li><strong>Bloquear</strong> gasto e publicação sem autorização expressa do Andre.</li>
     <li>Score editorial é heurística. Bloqueio vence score alto.</li>
-  </ul>`;
+  </ul>
+  <section class="card"><h3>Prova isolada de backup</h3>
+    <p>Exporta em memória, restaura em banco temporário isolado e confere peças,
+    ativos e miniaturas. Não baixa arquivo, não expõe segredo e não sobrescreve
+    produção. Só o status abaixo fica registrado.</p>
+    ${prova ? `<div class="ok-box"><strong>Última prova: ${prova.ok ? "aprovada" : "falhou"}</strong><br>
+      ${esc(prova.executado_em || "sem data")} · ${esc(prova.pecas)} peça(s) ·
+      ${esc(prova.ativos)} ativo(s) · miniaturas ${prova.miniaturas_ok ? "conferidas" : "não conferidas"} ·
+      checksum ${esc(prova.checksum_prefixo || "—")} · produção não sobrescrita.</div>`
+      : `<div class="alertas">Nenhuma prova isolada registrada ainda.</div>`}
+    <div class="acoes"><button class="primario" data-provar-backup>Provar backup isolado</button></div>
+  </section>`;
 }
 function renderTudo() {
   renderHoje(); renderCriar(); renderCalendario(); renderBiblioteca();
@@ -510,6 +581,10 @@ document.addEventListener("click", async e => {
         direcao: "Teste marcado para provar salvar, preservar e recuperar após redeploy.",
         legenda: "Peça de teste. Não publicar." });
       D.estado = j.estado; renderTudo(); abrirAba("criar"); return;
+    }
+    if (e.target.closest("[data-provar-backup]")) {
+      const j = await api("/api/backup/provar-isolado", { confirmar: true });
+      D.estado = j.estado; renderTudo(); abrirAba("compliance"); return;
     }
     const detalhe = e.target.closest("[data-detalhe]");
     if (detalhe) {

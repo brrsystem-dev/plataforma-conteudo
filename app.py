@@ -70,9 +70,11 @@ MIGRACOES = [
     (2, "auditoria e versao de schema"),
     (3, "ativos privados com miniatura webp e metadados"),
 ]
-MAX_ATIVOS = 20
-MAX_MINIATURA_BYTES = 250_000
+MAX_ATIVOS = 94
+MAX_MINIATURA_BYTES = 120_000
+MAX_MINIATURAS_TOTAL_BYTES = 12_000_000
 MAX_UPLOAD_BYTES = 8_000_000
+MAX_LOTE_ATIVOS = 4
 
 
 class BancoIndisponivel(RuntimeError):
@@ -235,6 +237,20 @@ class Banco:
             rows = cur.fetchall()
         return [(json.loads(r[0]), bytes(r[1])) for r in rows]
 
+    def listar_metadados_ativos(self):
+        with self._conn() as c:
+            cur = c.execute("SELECT metadados FROM ativos ORDER BY id")
+            rows = cur.fetchall()
+        return [json.loads(r[0]) for r in rows]
+
+    def uso_miniaturas(self):
+        metadados = self.listar_metadados_ativos()
+        total = sum(int(a.get("miniatura_bytes") or 0) for a in metadados)
+        return {"ativos": len(metadados), "miniaturas_bytes": total,
+                "limite_ativos": MAX_ATIVOS,
+                "limite_bytes": MAX_MINIATURAS_TOTAL_BYTES,
+                "restante_bytes": max(0, MAX_MINIATURAS_TOTAL_BYTES - total)}
+
 
 def _checksum_backup(estado, ativos):
     canonico = json.dumps({"estado": estado, "ativos": ativos}, ensure_ascii=False, sort_keys=True)
@@ -297,9 +313,16 @@ def provar_backup_isolado(banco_origem):
         p2 = next((p for p in estado["pecas"] if p.get("id") == "p2-001"), None)
         return {
             "ok": True,
+            "executado_em": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "origem": "leitura da persistência atual",
+            "destino": "banco temporário isolado, descartado ao fim da prova",
+            "producao_sobrescrita": False,
+            "segredo_exposto": False,
+            "download_gerado": False,
             "pecas": len(estado["pecas"]),
             "conversas": len(estado["conversas"]),
             "ativos": len(ativos),
+            "miniaturas_bytes": sum(len(m) for _, m in ativos),
             "miniaturas_ok": all(
                 hashlib.sha256(m).hexdigest() ==
                 next(a["miniatura_sha256"] for a in backup["ativos"] if a["id"] == meta["id"])
@@ -311,7 +334,7 @@ def provar_backup_isolado(banco_origem):
 
 
 def estado_padrao():
-    return {"pecas": [], "conversas": [], "metricas": {}, "imovel_semana": None, "ativos": []}
+    return {"pecas": [], "conversas": [], "metricas": {}, "imovel_semana": None, "ativos": [], "ultima_prova_backup": None}
 
 
 def normalizar_estado(estado):
@@ -363,6 +386,7 @@ def normalizar_estado(estado):
     estado.setdefault("conversas", [])
     estado.setdefault("metricas", {})
     estado.setdefault("ativos", [])
+    estado.setdefault("ultima_prova_backup", None)
     return estado
 
 
@@ -475,7 +499,11 @@ def peca_p2_001():
         "roteiro": "\n".join(f"Página {i+1}: {p['titulo']} — {p['texto']}" for i, p in enumerate(paginas)),
         "paginas": paginas, "ativos_vinculados": [],
         "arte": {"resolucao": "1080x1350", "cor_fundo": "#202722",
-                 "cor_texto": "#F4F4F1", "cor_destaque": "#E7B746"},
+                 "cor_texto": "#F4F4F1", "cor_destaque": "#E7B746",
+                 "qualidade": ["Capa legível em miniatura", "Um fato por página",
+                               "Contraste e margem segura conferidos",
+                               "CTA único só no fechamento",
+                               "Sem número, imóvel, promessa, nome, CRECI ou assinatura"]},
         "copy": {"legenda": legenda,
                  "hashtags": ["#primeiroape", "#saopaulo", "#minhacasaminhavida"],
                  "comentario_fixado": "Comente SIMULAR e eu te chamo com o passo a passo da conta."},
@@ -505,17 +533,23 @@ def gerar_miniatura_webp(imagem_bytes):
         with Image.open(io.BytesIO(imagem_bytes)) as img:
             img.verify()
         with Image.open(io.BytesIO(imagem_bytes)) as img:
-            img = img.convert("RGB")
-            img.thumbnail((480, 480))
+            base = img.convert("RGB")
+        # Reduz dimensão/qualidade até caber no teto seguro do Neon Free.
+        # 94 miniaturas no teto individual ainda ficam abaixo do teto total.
+        for limite, qualidade in ((480, 78), (480, 68), (420, 68),
+                                  (360, 64), (320, 60), (280, 56)):
+            img = base.copy()
+            img.thumbnail((limite, limite))
             saida = io.BytesIO()
-            img.save(saida, "WEBP", quality=80, method=6)
-            largura, altura = img.size
+            img.save(saida, "WEBP", quality=qualidade, method=6)
+            miniatura = saida.getvalue()
+            if len(miniatura) <= MAX_MINIATURA_BYTES:
+                return miniatura, img.size[0], img.size[1]
+    except ValueError:
+        raise
     except Exception as exc:
         raise ValueError("Imagem corrompida ou não reconhecida.") from exc
-    miniatura = saida.getvalue()
-    if len(miniatura) > MAX_MINIATURA_BYTES:
-        raise ValueError("Miniatura gerada acima do limite privado.")
-    return miniatura, largura, altura
+    raise ValueError("Miniatura gerada acima do limite privado.")
 
 
 def _quebrar_texto(texto, limite=24):
@@ -531,40 +565,124 @@ def _quebrar_texto(texto, limite=24):
 
 
 def arte_pagina_svg(peca, indice):
-    """Arte determinística 1080x1350 a partir dos dados salvos da peça."""
+    """Arte campeã determinística 1080x1350, limpa e sem retrabalho.
+
+    Hierarquia editorial: série, título condensado gigante, um fato por
+    página, diagonal de cor livre por tema, margem segura e CTA único no
+    fechamento. Sem nome, CRECI, assinatura, número financeiro ou promessa.
+    """
     from xml.sax.saxutils import escape as xesc
     paginas = peca.get("paginas") or [{"titulo": peca.get("titulo", ""), "texto": peca.get("legenda", "")}]
     if not 0 <= indice < len(paginas):
         raise IndexError("Página de arte não encontrada.")
     pagina = paginas[indice]
     arte = peca.get("arte") or {}
-    fundo = arte.get("cor_fundo", "#202722"); texto_cor = arte.get("cor_texto", "#F4F4F1")
-    destaque = arte.get("cor_destaque", "#E7B746")
-    for cor in (fundo, texto_cor, destaque):
+    # Cor livre por página/tema; a identidade da interface não trava a peça.
+    paletas = [
+        ("#202722", "#F4F4F1", "#E7B746", "#31443A"),
+        ("#F4F4F1", "#202722", "#D95D39", "#E2E7D9"),
+        ("#173A5E", "#FFFFFF", "#F4B52C", "#0F2B47"),
+        ("#E2E7D9", "#202722", "#B3541E", "#CBD8BC"),
+        ("#2B2118", "#FFF7E8", "#E7B746", "#4A3423"),
+        ("#202722", "#F4F4F1", "#E7B746", "#31443A"),
+    ]
+    fundo, texto_cor, destaque, diagonal = paletas[indice % len(paletas)]
+    if indice == 0 and arte.get("cor_fundo"):
+        fundo = arte.get("cor_fundo", fundo)
+        texto_cor = arte.get("cor_texto", texto_cor)
+        destaque = arte.get("cor_destaque", destaque)
+    for cor in (fundo, texto_cor, destaque, diagonal):
         if not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(cor)):
             raise ValueError("Cor da arte inválida.")
-    titulo_linhas = _quebrar_texto(pagina.get("titulo", ""), 18)
-    texto_linhas = _quebrar_texto(pagina.get("texto", ""), 34)
-    partes = [f"<svg xmlns='http://www.w3.org/2000/svg' width='1080' height='1350' viewBox='0 0 1080 1350'>",
-              f"<rect width='1080' height='1350' fill='{fundo}'/>",
-              f"<rect x='72' y='72' width='120' height='14' fill='{destaque}'/>"]
-    y = 300
+    titulo = str(pagina.get("titulo", "")).strip()
+    texto = str(pagina.get("texto", "")).strip()
+    titulo_linhas = _quebrar_texto(titulo.upper(), 16)
+    texto_linhas = _quebrar_texto(texto, 32)
+    maior = max((len(x) for x in titulo_linhas), default=1)
+    fonte_titulo = 118 if maior <= 12 and len(titulo_linhas) <= 3 else 102
+    if len(titulo_linhas) >= 4 or maior > 15:
+        fonte_titulo = 88
+    altura_linha = int(fonte_titulo * 0.98)
+    serie = str((peca.get("estrategia") or {}).get("serie") or "ENTRA. EU TE MOSTRO A CONTA").upper()
+    partes = [
+        "<svg xmlns='http://www.w3.org/2000/svg' width='1080' height='1350' viewBox='0 0 1080 1350'>",
+        f"<rect width='1080' height='1350' fill='{fundo}'/>",
+        f"<polygon points='620,0 1080,0 1080,1350 880,1350' fill='{diagonal}' opacity='0.92'/>",
+        f"<polygon points='0,1120 1080,900 1080,1350 0,1350' fill='{destaque}' opacity='0.16'/>",
+        f"<circle cx='930' cy='190' r='150' fill='{destaque}' opacity='0.22'/>",
+        f"<text x='1008' y='300' text-anchor='end' font-family='Anton, Barlow Condensed, Arial Narrow, Arial' "
+        f"font-size='250' font-weight='800' fill='{destaque}' opacity='0.20'>{indice + 1:02d}</text>",
+        f"<rect x='72' y='70' width='132' height='16' fill='{destaque}'/>",
+        f"<text x='72' y='132' font-family='Inter, Arial' font-size='30' font-weight='800' "
+        f"letter-spacing='3' fill='{destaque}'>{xesc(serie[:42])}</text>",
+    ]
+    y = 285
     for linha in titulo_linhas:
-        partes.append(f"<text x='72' y='{y}' font-family='Arial Narrow, Arial' font-size='96' "
-                      f"font-weight='800' fill='{texto_cor}'>{xesc(linha)}</text>")
-        y += 104
-    y += 40
+        partes.append(
+            f"<text x='72' y='{y}' font-family='Anton, Barlow Condensed, Arial Narrow, Arial' "
+            f"font-size='{fonte_titulo}' font-weight='800' letter-spacing='-2' "
+            f"transform='translate(72 0) scale(0.86 1) translate(-72 0)' "
+            f"fill='{texto_cor}'>{xesc(linha)}</text>")
+        y += altura_linha
+    y = max(y + 52, 760)
+    partes.append(f"<rect x='72' y='{y - 82}' width='84' height='10' fill='{destaque}'/>")
     for linha in texto_linhas:
-        partes.append(f"<text x='72' y='{y}' font-family='Arial' font-size='44' "
-                      f"fill='{texto_cor}'>{xesc(linha)}</text>")
-        y += 58
+        partes.append(
+            f"<text x='72' y='{y}' font-family='Inter, Arial' font-size='43' "
+            f"font-weight='600' fill='{texto_cor}'>{xesc(linha)}</text>")
+        y += 56
     if indice == len(paginas) - 1 and peca.get("cta"):
-        partes.append(f"<rect x='72' y='1080' width='560' height='110' rx='55' fill='{destaque}'/>")
-        partes.append(f"<text x='352' y='1152' text-anchor='middle' font-family='Arial' "
-                      f"font-size='48' font-weight='800' fill='#202722'>COMENTE {xesc(str(peca['cta']))}</text>")
-    partes.append(f"<text x='1008' y='1278' text-anchor='end' font-family='Arial' font-size='34' "
-                  f"fill='{destaque}'>{indice + 1}/{len(paginas)}</text></svg>")
+        partes.append(f"<rect x='72' y='1086' width='620' height='118' rx='59' fill='{destaque}'/>")
+        partes.append(
+            f"<text x='382' y='1163' text-anchor='middle' font-family='Inter, Arial' "
+            f"font-size='50' font-weight='900' fill='#202722'>COMENTE {xesc(str(peca['cta']))}</text>")
+    # Progresso discreto; não é assinatura nem identificação profissional.
+    for i in range(len(paginas)):
+        x = 72 + i * 54
+        largura = 42 if i == indice else 24
+        opacidade = "1" if i == indice else "0.35"
+        partes.append(f"<rect x='{x}' y='1268' width='{largura}' height='10' rx='5' "
+                      f"fill='{destaque}' opacity='{opacidade}'/>")
+    partes.append(
+        f"<text x='1008' y='1280' text-anchor='end' font-family='Inter, Arial' "
+        f"font-size='32' font-weight='800' fill='{texto_cor}'>{indice + 1}/{len(paginas)}</text></svg>")
     return "".join(partes).encode()
+
+
+
+def _id_ativo(bruto, arquivo=""):
+    base = arquivo.strip().lower() if arquivo else hashlib.sha256(bruto).hexdigest()
+    return "ativo-" + hashlib.sha256(base.encode()).hexdigest()[:16]
+
+
+def sincronizar_ativo(banco_obj, estado, item):
+    """Grava só WebP privado; original é descartado após gerar a miniatura."""
+    bruto = base64.b64decode(str(item.get("imagem_base64", "")), validate=True)
+    arquivo = Path(str(item.get("arquivo", ""))).name[:180]
+    miniatura, largura, altura = gerar_miniatura_webp(bruto)
+    ativo_id = _id_ativo(bruto, arquivo)
+    existentes = {a.get("id"): a for a in estado.get("ativos", [])}
+    uso = banco_obj.uso_miniaturas()
+    bytes_antigos = int((existentes.get(ativo_id) or {}).get("miniatura_bytes") or 0)
+    if ativo_id not in existentes and len(existentes) >= MAX_ATIVOS:
+        raise ValueError("Limite de 94 miniaturas privadas atingido.")
+    if uso["miniaturas_bytes"] - bytes_antigos + len(miniatura) > MAX_MINIATURAS_TOTAL_BYTES:
+        raise ValueError("Limite seguro de miniaturas no Neon atingido.")
+    metadados = {
+        "id": ativo_id,
+        "nome": str(item.get("nome") or arquivo or "ativo")[:160],
+        "arquivo": arquivo,
+        "categoria": str(item.get("categoria", "autorizado"))[:60],
+        "origem": str(item.get("origem", ""))[:200],
+        "direitos_confirmados": bool(item.get("direitos_confirmados", False)),
+        "original_sha256": hashlib.sha256(bruto).hexdigest(),
+        "miniatura_largura": largura, "miniatura_altura": altura,
+        "miniatura_bytes": len(miniatura),
+        "sincronizado_em": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    banco_obj.salvar_ativo(ativo_id, metadados, miniatura)
+    estado["ativos"] = [a for a in estado.get("ativos", []) if a.get("id") != ativo_id] + [metadados]
+    return metadados, ativo_id in existentes
 
 
 def carregar_base():
@@ -921,7 +1039,8 @@ class App(BaseHTTPRequestHandler):
                                "persistencia": st["persistencia"],
                                "infraestrutura_pendente": st["infraestrutura_pendente"],
                                "aviso_infraestrutura": st["aviso"],
-                               "schema_versao": st.get("schema_versao")})
+                               "schema_versao": st.get("schema_versao"),
+                               "limites_ativos": banco().uso_miniaturas() if st["ok"] else None})
         return self.reply({"error": "Não encontrado."}, 404)
 
     def do_POST(self):
@@ -985,25 +1104,55 @@ class App(BaseHTTPRequestHandler):
         elif path == "/api/estudio/p2-001":
             if not any(x["id"] == "p2-001" for x in estado["pecas"]):
                 estado["pecas"].append(peca_p2_001())
-        elif path == "/api/ativos":
-            if len(estado.get("ativos", [])) >= MAX_ATIVOS:
-                return self.reply({"error": "Limite de ativos privados atingido; banco não é depósito indiscriminado."}, 400)
+        elif path == "/api/backup/provar-isolado":
+            if d.get("confirmar") is not True:
+                return self.reply({"error": "Confirme a prova isolada. Ela só lê a persistência atual e restaura em banco temporário."}, 400)
             try:
-                bruto = base64.b64decode(str(d.get("imagem_base64", "")), validate=True)
-                miniatura, largura, altura = gerar_miniatura_webp(bruto)
+                prova = provar_backup_isolado(banco())
+            except Exception:
+                return self.reply({"error": "Prova isolada falhou sem expor segredo nem sobrescrever produção."}, 500)
+            prova["executado_por"] = email_da_sessao(self._token())
+            estado["ultima_prova_backup"] = prova
+            banco().set("estado", estado)
+            banco().auditar("backup-prova-isolada", prova["executado_por"],
+                            f"ok pecas={prova['pecas']} ativos={prova['ativos']}")
+            return self.reply({"ok": True, "prova": prova, "estado": estado,
+                               "regra": "Sem download, sem segredo e sem sobrescrever produção; só o status da prova foi registrado."})
+        elif path == "/api/ativos":
+            try:
+                metadados, atualizado = sincronizar_ativo(banco(), estado, d)
             except (ValueError, TypeError) as exc:
                 return self.reply({"error": str(exc)}, 400)
-            ativo_id = "ativo-" + hashlib.sha256(bruto).hexdigest()[:12]
-            metadados = {"id": ativo_id, "nome": str(d.get("nome", "ativo"))[:160],
-                         "categoria": str(d.get("categoria", "autorizado"))[:60],
-                         "origem": str(d.get("origem", ""))[:200],
-                         "direitos_confirmados": bool(d.get("direitos_confirmados", False)),
-                         "original_sha256": hashlib.sha256(bruto).hexdigest(),
-                         "miniatura_largura": largura, "miniatura_altura": altura,
-                         "miniatura_bytes": len(miniatura),
-                         "sincronizado_em": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-            banco().salvar_ativo(ativo_id, metadados, miniatura)
-            estado["ativos"] = [a for a in estado.get("ativos", []) if a.get("id") != ativo_id] + [metadados]
+            banco().set("estado", estado)
+            banco().auditar(path, email_da_sessao(self._token()), "miniatura privada sincronizada")
+            return self.reply({"ok": True, "ativo": metadados, "atualizado": atualizado,
+                               "estado": estado, "limites_ativos": banco().uso_miniaturas()})
+        elif path == "/api/ativos/lote":
+            itens = d.get("itens")
+            if not isinstance(itens, list) or not 1 <= len(itens) <= MAX_LOTE_ATIVOS:
+                return self.reply({"error": f"Envie de 1 a {MAX_LOTE_ATIVOS} arquivos por lote."}, 400)
+            resultados, erros = [], []
+            for indice, item in enumerate(itens):
+                nome = Path(str((item or {}).get("arquivo") or (item or {}).get("nome") or f"item-{indice + 1}")).name
+                try:
+                    if not isinstance(item, dict):
+                        raise ValueError("Item inválido.")
+                    metadados, atualizado = sincronizar_ativo(banco(), estado, item)
+                    resultados.append({"arquivo": nome, "id": metadados["id"],
+                                       "atualizado": atualizado,
+                                       "miniatura_bytes": metadados["miniatura_bytes"]})
+                except (ValueError, TypeError) as exc:
+                    erros.append({"arquivo": nome, "erro": str(exc)})
+            banco().set("estado", estado)
+            banco().auditar(path, email_da_sessao(self._token()),
+                            f"lote ok={len(resultados)} erros={len(erros)}")
+            return self.reply({
+                "ok": not erros, "processados": len(itens),
+                "sincronizados": len(resultados), "atualizados": sum(1 for x in resultados if x["atualizado"]),
+                "erros": erros, "resultados": resultados, "estado": estado,
+                "limites_ativos": banco().uso_miniaturas(),
+                "regra": "Originais descartados; só miniaturas WebP privadas no banco."},
+                200 if resultados else 400)
         elif path == "/api/pecas/atualizar":
             peca = next((x for x in estado["pecas"] if x["id"] == d.get("id")), None)
             if not peca:

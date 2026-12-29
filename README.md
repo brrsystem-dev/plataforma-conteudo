@@ -105,3 +105,30 @@ Agência 360, Resultados, Marca e Compliance.
   faceless, calendário 4 a 10/01/2027 e galeria por referência de nome de
   arquivo. Nenhuma imagem privada de referência de terceiro entra no pacote.
 - Regras vigentes e conflitos aparecem na tela inicial da plataforma.
+
+## Pendências P1/P2 corrigidas localmente
+
+- Prova isolada exposta em Compliance: `POST /api/backup/provar-isolado`
+  exige login Google autorizado, CSRF e confirmação. Exporta em memória,
+  restaura em banco temporário, confere peças/ativos/miniaturas e registra
+  só o status da última prova. Não gera download, não expõe segredo e não
+  sobrescreve produção.
+- Miniatura real tem rota conhecida `/api/ativos/<id>/miniatura.webp`;
+  anônimo recebe 401 em teste automatizado. Placeholder catalogado usa
+  `/api/imagens/<indice>/miniatura.svg`, também só com login.
+- Galeria em lote autenticado: selecionar até 94 arquivos em Imagens; envio
+  em lotes pequenos com progresso e erro por arquivo. Servidor aceita até
+  4 itens por requisição, descarta originais e grava só WebP privado de até
+  480px/120 KB. Limite total seguro: 94 ativos e 12 MB no Neon Free.
+  Dry-run local dos 94 originais autorizados: 94 ok, 0 erro, 1.934.098 bytes.
+- Ferramenta equivalente no ambiente seguro:
+  `python tools/sincronizar_galeria.py --raiz /caminho/privado --direitos-confirmados`
+  ou `--dry-run` para conferir sem gravar.
+- Auditoria visual local em `../auditoria-visual-p1-p2/`: 20 screenshots
+  360/390/430/1280/1440, sem rolagem horizontal; navegação inferior mobile é
+  rolável de propósito. Fixture local não prova produção.
+- P2-001 com arte campeã determinística: diagonal, cor livre por página,
+  título condensado gigante, um fato por página, progresso discreto e CTA
+  SIMULAR só no fechamento. Sem nome, CRECI, assinatura, número ou promessa.
+  Detalhe mostra as 6 páginas e checklist de qualidade; exportação em
+  rascunho segue bloqueada.

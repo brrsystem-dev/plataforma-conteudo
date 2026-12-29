@@ -161,7 +161,7 @@ class TestInterfaceP1P2(unittest.TestCase):
                       "planejada · rascunho", "Estoque criativo pesquisável",
                       "opção(ões) encontradas de 720", "b-objetivo",
                       "Miniaturas reais sincronizadas", "miniatura.webp",
-                      "Sincronizar miniatura real", "Detalhe da peça",
+                      "Sincronizar lote autenticado", "Detalhe da peça",
                       "Histórico de versões", "Compliance bloqueou",
                       "Carregar peça de validação P2-001", "Nenhuma conversa registrada"):
             self.assertIn(termo, js)

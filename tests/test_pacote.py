@@ -118,7 +118,7 @@ class TestPacote(unittest.TestCase):
         js = (Path(app.BASE) / "static" / "app.js").read_text(encoding="utf-8")
         for termo in ("Exportar só peça aprovada pelo Andre", "planejada · rascunho",
                       "Nenhuma conversa registrada", "94 referências",
-                      "Original privado ainda não sincronizado",
+                      "original privado ainda não sincronizado",
                       "opção(ões) encontradas de 720", "Página ${pagina + 1} de ${paginas}",
                       "Detalhe da peça", "Legenda ainda não preenchida"):
             self.assertIn(termo, js)
