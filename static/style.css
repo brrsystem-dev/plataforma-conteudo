@@ -261,3 +261,17 @@ button.ocupado::after{content:"";display:inline-block;width:.72em;height:.72em;
 .paginacao{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;margin:.75rem 0}
 .paginacao button{min-height:44px}
 @media (max-width:480px){.paginacao button{flex:1}.paginacao .meta{order:-1;width:100%}}
+
+.r7-capa{background:var(--carvao);color:white;border-radius:18px;padding:1.4rem}
+.r7-capa .eyebrow{color:var(--ambar)}
+.r7-capa h2{font-size:clamp(1.6rem,4vw,2.6rem);margin:.4rem 0}
+.r7-menu,.r7-pilares{display:flex;gap:.5rem;flex-wrap:wrap;margin:1rem 0}
+.r7-menu [aria-pressed=true]{background:var(--ambar);border-color:var(--ambar);font-weight:700}
+.r7-bloco,.r7-bloco .card,.r7-insights,#r7-pdf{display:grid;gap:1rem;min-width:0}
+.r7-bloco *,.r7-insights *{min-width:0;overflow-wrap:anywhere}
+.r7-insights{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+.r7-insights article{border-top:4px solid var(--ambar)}
+.r7-bloco li{padding:.6rem;border-bottom:1px solid var(--linha)}
+#r7-diff p,#r7-aviso p{white-space:pre-wrap}
+#r7-diff article,#r7-aviso:not(:empty){background:var(--salvia);border-radius:12px;padding:1rem;overflow-wrap:anywhere}
+#r7-aviso summary{padding:.5rem;cursor:pointer}

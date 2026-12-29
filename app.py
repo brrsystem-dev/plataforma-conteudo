@@ -33,6 +33,7 @@ from threading import Lock
 from urllib.parse import parse_qs, urlencode, urlparse
 
 import oficina
+import estrategia
 import carrossel
 
 BASE = Path(__file__).parent
@@ -1365,7 +1366,9 @@ class App(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Permissions-Policy", "microphone=()")
-        self.send_header("Content-Security-Policy",
+        conexoes = ("connect-src 'self' https://www.gov.br https://www.caixa.gov.br; "
+                    if mime == "text/html" else "")
+        self.send_header("Content-Security-Policy", conexoes +
                          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
                          "media-src 'self' blob:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         for k, v in (extra or {}).items():
@@ -1448,6 +1451,9 @@ class App(BaseHTTPRequestHandler):
             return self._redirect("/", [limpar, self._cookie_sessao(email)])
         arquivos = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
                     "/projeto.js": ("projeto.js", "text/javascript"),
+                    "/estrategia.js": ("estrategia.js", "text/javascript"),
+                    "/pdf.min.mjs": ("pdfjs/pdf.min.mjs", "text/javascript"),
+                    "/pdf.worker.min.mjs": ("pdfjs/pdf.worker.min.mjs", "text/javascript"),
                     "/local.js": ("local.js", "text/javascript"),
                     "/style.css": ("style.css", "text/css")}
         if path in arquivos:
@@ -1525,7 +1531,9 @@ class App(BaseHTTPRequestHandler):
             base = carregar_base()
             st = status_persistencia()
             estado = normalizar_estado(banco().get("estado", estado_padrao())) if st["ok"] else estado_padrao()
-            return self.reply({"base": base, "estado": estado, "conflitos": CONFLITOS,
+            return self.reply({"estrategia": estrategia.perfil(estado), "padrao": estrategia.PADRAO,
+                               "semanas": estrategia.opcoes(calendario_itens(estado, base), base["biblia"]),
+                               "base": base, "estado": estado, "conflitos": CONFLITOS,
                                "csrf": csrf_da_sessao(self._token()),
                                "usuario": email_da_sessao(self._token()),
                                "persistencia": st["persistencia"],
@@ -1582,7 +1590,49 @@ class App(BaseHTTPRequestHandler):
             for nome, texto in (("fonte", fonte), ("adaptacao", leitura["proposta"])):
                 leitura[nome] = avaliar_compliance({"origem": "oficina", "roteiro": texto}, marca=estado.get("oficina"))["bloqueios"]
             return self.reply(leitura)
-        if path == "/api/marca":
+        if path.startswith("/api/estrategia/"):
+            try:
+                if not isinstance(d, dict):
+                    raise ValueError("Confira os dados enviados.")
+                propostas = []
+                if path == "/api/estrategia/perfil":
+                    estrategia.salvar(estado, d)
+                    if _PROMESSA.search(" ".join(estado["estrategia"].values())):
+                        raise ValueError("Evite garantias de resultado ou aprovação.")
+                elif path == "/api/estrategia/semana":
+                    base = carregar_base()
+                    propostas = estrategia.semana(estado, calendario_itens(estado, base),
+                                                  base["biblia"], d.get("semana"))
+                elif path == "/api/estrategia/fonte":
+                    propostas = [estrategia.fonte(d)]
+                elif path in ("/api/estrategia/preview", "/api/estrategia/refinar"):
+                    original = next((p for p in estado["pecas"]
+                                     if p["id"] == d.get("id") and not p["teste"]), None)
+                    if not original:
+                        raise ValueError("Escolha uma peça existente.")
+                    proposta = estrategia.refinar(original, d)
+                    assinatura = _assinar("preview:" + json.dumps([original, proposta], sort_keys=True))
+                    if path.endswith("/preview"):
+                        return self.reply({"antes": original, "depois": proposta, "token": assinatura})
+                    if d.get("confirmar") is not True or d.get("token") != assinatura:
+                        raise ValueError("Prévia alterada. Compare novamente antes de confirmar.")
+                    propostas = [proposta]
+                else:
+                    return self.reply({"error": "Não encontrado."}, 404)
+                for proposta in propostas:
+                    chave = hashlib.sha256(json.dumps(proposta, sort_keys=True).encode()).hexdigest()
+                    if any(p.get("chave_editorial") == chave for p in estado["pecas"]):
+                        raise ValueError("Esse rascunho já existe.")
+                    proposta.update(id=secrets.token_hex(6), origem="oficina", status="rascunho",
+                                    chave_editorial=chave, data="", creci_na_peca=False, aprovado_por="")
+                    erros = avaliar_compliance(proposta, estado["ativos"], estado.get("oficina"))["bloqueios"]
+                    if erros:
+                        raise ValueError(" ".join(erros))
+                    estado["pecas"].append(proposta)
+                estado = normalizar_estado(estado)
+            except ValueError as erro:
+                return self.reply({"error": str(erro)}, 400)
+        elif path == "/api/marca":
             try:
                 if not isinstance(d, dict) or not d or set(d) - {"identidade", "publico", "assinatura", "kit", *oficina.CAMPOS_MARCA}:
                     raise ValueError("Confira os campos da marca.")

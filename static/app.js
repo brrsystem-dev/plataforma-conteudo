@@ -4,7 +4,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g,
   c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const titulos = { local: "Vídeo e perfil", oficina: "Oficina", hoje: "Hoje", criar: "Criar", calendario: "Calendário",
+const titulos = { estrategia: "Estratégia", local: "Vídeo e perfil", oficina: "Oficina", hoje: "Hoje", criar: "Criar", calendario: "Calendário",
   biblioteca: "Biblioteca", imagens: "Imagens", conversas: "Conversas",
   agencia: "Agência 360", resultados: "Resultados", marca: "Marca",
   compliance: "Compliance" };
@@ -1009,7 +1009,7 @@ async function recarregarEstado() {
 function renderTudo() {
   renderHoje(); renderCriar(); renderCalendario(); renderBiblioteca();
   renderImagens(); renderConversas(); renderAgencia(); renderResultados();
-  renderMarca(); renderOficina(); renderCompliance(); abrirAba(abaAtual);
+  renderMarca(); renderOficina(); renderEstrategia(); renderCompliance(); abrirAba(abaAtual);
 }
 
 document.addEventListener("click", async e => {
