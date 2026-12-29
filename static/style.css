@@ -190,3 +190,10 @@ code{overflow-wrap:anywhere;font-size:.92em}
 .hero-main{position:relative;overflow:hidden;background:linear-gradient(135deg,#202722,#31443A)}
 .hero-main::after{content:"";position:absolute;right:-40px;bottom:-10px;width:58%;height:62%;opacity:.28;background:repeating-linear-gradient(90deg,#E7B746 0 3px,transparent 3px 34px),linear-gradient(180deg,transparent,#17212B);clip-path:polygon(0 100%,0 45%,12% 45%,12% 18%,25% 18%,25% 58%,38% 58%,38% 8%,52% 8%,52% 50%,65% 50%,65% 24%,78% 24%,78% 62%,90% 62%,90% 35%,100% 35%,100% 100%)}
 .hero-main>*{position:relative;z-index:1}
+
+/* P3/P4/P5: CRM, calendário e resultados sem rolagem horizontal */
+details{margin-top:.8rem}summary{cursor:pointer;font-weight:700;min-height:44px}
+.form-cal,.form-conv{margin-top:1rem;border-top:1px solid var(--linha);padding-top:1rem}
+.alertas ul,.ok-box ul{margin:.4rem 0;padding-left:1.2rem}
+.kpi span{overflow-wrap:anywhere}
+@media(max-width:430px){.filtros>*{flex-basis:100%}.kpi-grade{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}

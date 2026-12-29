@@ -74,6 +74,17 @@ $("#nav").addEventListener("click", e => {
   if (b) abrirAba(b.dataset.aba);
 });
 
+const ETAPAS_CRM = ["recepcao", "qualificacao", "simulacao", "selecao",
+  "visita_agendada", "visita_realizada", "proposta", "negociacao", "venda",
+  "pos_venda", "indicacao", "perdido"];
+const rotuloEtapa = e => e.replaceAll("_", " ");
+const STATUS_CAL = ["planejado", "rascunho", "producao", "revisao", "bloqueado",
+  "aguardando_aprovacao", "aprovado", "exportado", "publicado"];
+const traco = n => n === null || n === undefined ? "—" : n;
+const pct = n => n === null || n === undefined ? "—" :
+  `${Math.round(n * 100)}%`;
+
+
 const rotuloStatus = p => p.teste ? "teste · rascunho" :
   (p.validacao ? "validação · " : "") + (p.status || "rascunho");
 const aprovada = p => p.status === "aprovada" && p.aprovado_por && p.aprovacao_hash;
@@ -182,7 +193,8 @@ const numeroOuTraco = n => n ? n : "—";
 function renderHoje() {
   const cal = D.base.calendario_janeiro, pecas = D.estado.pecas;
   const p2 = pecas.find(p => p.id === "p2-001");
-  const conversas = D.estado.conversas;
+  const conversas = D.estado.conversas.filter(c => !c.teste);
+  const res = D.resultados || {};
   const etapasP2 = p2 ? [
     ["Briefing e estratégia salvos", !!(p2.briefing || {}).objetivo],
     ["Roteiro de 6 páginas editável", (p2.paginas || []).length === 6],
@@ -218,11 +230,11 @@ function renderHoje() {
   </div>
   <div class="kpi-grade">
     <div class="kpi"><strong>${numeroOuTraco(conversas.length)}</strong><span>Conversas registradas</span></div>
-    <div class="kpi"><strong>${somaMetricas("qualificados")}</strong><span>Conversas qualificadas</span></div>
-    <div class="kpi"><strong>${somaMetricas("visitas")}</strong><span>Visitas</span></div>
-    <div class="kpi"><strong>${somaMetricas("vendas")}</strong><span>Vendas</span></div>
+    <div class="kpi"><strong>${traco(res.qualificadas)}</strong><span>Conversas qualificadas</span></div>
+    <div class="kpi"><strong>${traco(res.visitas_realizadas)}</strong><span>Visitas realizadas</span></div>
+    <div class="kpi"><strong>${traco(res.vendas)}</strong><span>Vendas</span></div>
   </div>
-  <p class="regra">Traço significa ainda sem medição registrada. Sem número inventado.</p>
+  <p class="regra">Traço significa ainda sem medição registrada: ausência de registro, não zero. Teste fora do indicador. Sem número inventado.</p>
   <div class="secao-cabeca"><div><h2>Semana de abertura</h2>
     <p>4 a 10/01/2027 · planejamento em rascunho. Planejamento não é aprovação.</p></div>
     <button data-ir="calendario">Calendário completo</button></div>
@@ -253,6 +265,11 @@ function renderCriar() {
       <option>Story</option><option>Estático</option></select></label>
     <label>Palavra-chave CTA<input name="cta" maxlength="30" placeholder="SIMULAR"></label>
     <label>Data planejada<input name="data" type="date"></label>
+    <label>Modo<select name="modo"><option value="presencial">Presencial</option>
+      <option value="faceless">Faceless</option></select></label>
+    <label>CRECI na peça<select name="creci_explicito">
+      <option value="nao">Não incluir (padrão)</option>
+      <option value="sim">Incluir, eu mando</option></select></label>
     <label class="inteiro">Briefing: objetivo<textarea name="briefing_objetivo" rows="2"></textarea></label>
     <label class="inteiro">Roteiro ou páginas<textarea name="roteiro" rows="4"></textarea></label>
     <label class="inteiro">Legenda<textarea name="legenda" rows="3"></textarea></label>
@@ -267,6 +284,7 @@ function renderCriar() {
     e.preventDefault();
     try {
       const f = Object.fromEntries(new FormData(e.target));
+      f.creci_na_peca = f.creci_explicito === "sim";
       f.briefing = { objetivo: f.briefing_objetivo || "" };
       f.copy = { legenda: f.legenda || "", hashtags: [], comentario_fixado: "" };
       f.pos_post = { material: f.pos_material || "", perguntas: [], resposta_rapida: "" };
@@ -277,33 +295,68 @@ function renderCriar() {
 }
 
 function renderCalendario() {
-  const e = D.base.esteira;
+  const cal = D.calendario || { aprovado: false, itens: [], conflitos: [] };
+  const itens = cal.itens;
   $("[data-painel=calendario]").innerHTML = `
   <p class="eyebrow">Seleção estratégica</p><h2>Calendário de 90 dias</h2>
   <p>Janeiro atração, fevereiro confiança, março conversão.
-  <strong>Planejamento não é aprovação:</strong> cada item precisa virar peça,
-  passar por compliance e receber sua aprovação antes de qualquer publicação.</p>
+  <strong>Planejamento não é aprovação:</strong> estoque da Bíblia, planejamento,
+  aprovação e publicação são coisas distintas. O calendário real segue
+  <strong>não aprovado</strong>; cada peça precisa passar por compliance e
+  receber sua aprovação antes de exportar ou publicar.</p>
+  ${cal.conflitos.length ? `<div class="alertas"><strong>Conflitos para resolver</strong>
+    <ul>${cal.conflitos.map(c => `<li>${esc(c.detalhe)}</li>`).join("")}</ul></div>`
+    : `<div class="ok-box">Sem conflito de data ou janela nos 90 dias.</div>`}
   <div class="filtros">
     <select id="f-fase" aria-label="Filtrar por fase"><option value="">Todas as fases</option>
-      ${[...new Set(e.map(x => x.Fase))].map(f => `<option>${esc(f)}</option>`).join("")}</select>
+      ${[...new Set(itens.map(x => x.fase))].map(f => `<option>${esc(f)}</option>`).join("")}</select>
     <select id="f-formato" aria-label="Filtrar por formato"><option value="">Todos os formatos</option>
-      ${[...new Set(e.map(x => x.Formato))].map(f => `<option>${esc(f)}</option>`).join("")}</select>
+      ${[...new Set(itens.map(x => x.formato))].map(f => `<option>${esc(f)}</option>`).join("")}</select>
+    <select id="f-status" aria-label="Filtrar por status"><option value="">Todos os status</option>
+      ${STATUS_CAL.map(f => `<option value="${f}">${esc(rotuloEtapa(f))}</option>`).join("")}</select>
     <input id="f-q" type="search" placeholder="Buscar no calendário" aria-label="Buscar no calendário">
   </div><p id="cal-total" class="meta"></p><div id="esteira" class="grade"></div>`;
   const desenha = () => {
     const fase = $("#f-fase").value, fmt = $("#f-formato").value,
-      q = $("#f-q").value.toLowerCase();
-    const itens = e.filter(x => (!fase || x.Fase === fase) && (!fmt || x.Formato === fmt) &&
+      status = $("#f-status").value, q = $("#f-q").value.toLowerCase();
+    const lista = itens.filter(x => (!fase || x.fase === fase) &&
+      (!fmt || x.formato === fmt) && (!status || x.status_calendario === status) &&
       JSON.stringify(x).toLowerCase().includes(q));
-    $("#cal-total").textContent = `${itens.length} item(ns) planejado(s) de 90. Nenhum aprovado por estar aqui.`;
-    $("#esteira").innerHTML = itens.map(x => `<article class="card">
-      <div class="meta">${esc(x.Data)} · ${esc(x.Fase)} · ${esc(x.Formato)}</div>
-      <h3>${esc(x.Gancho)}</h3><p>${esc(x.Conteúdo)}</p>
-      <div class="meta"><span class="status">planejada · rascunho</span> CTA ${esc(x.CTA)}</div>
-      <div class="acoes"><button data-usar-cal="${esc(x.ID)}">Usar como peça</button></div>
-      </article>`).join("") || vazio("Nada encontrado", "Ajuste fase, formato ou busca.");
+    const pendencias = lista.reduce((a, x) => a + x.pendencias.length, 0);
+    $("#cal-total").textContent = `${lista.length} item(ns) de 90 · ` +
+      `${pendencias} pendência(s) aberta(s) · nenhum aprovado por estar aqui.`;
+    $("#esteira").innerHTML = lista.map(x => `<article class="card">
+      <div class="meta">${esc(x.data_planejada)} · ${esc(x.fase)} · ${esc(x.formato)}
+      ${x.data_planejada !== x.data_original ?
+        `· reprogramado de ${esc(x.data_original)}` : ""}</div>
+      <h3>${esc(x.gancho)}</h3><p>${esc(x.conteudo)}</p>
+      <div class="meta"><span class="status">${esc(rotuloEtapa(x.status_calendario))}</span>
+      CTA ${esc(x.cta)}${x.peca_id ? " · peça vinculada" : ""}</div>
+      ${x.pendencias.length ? `<div class="alertas"><strong>Pendências</strong>
+        <ul>${x.pendencias.map(p => `<li>${esc(p)}</li>`).join("")}</ul></div>` : ""}
+      <form class="form-cal" data-cal="${esc(x.id)}"><div class="form-grade">
+        <label>Status<select name="status_calendario">
+          ${STATUS_CAL.map(f => `<option value="${f}" ${f === x.status_calendario ?
+            "selected" : ""}>${esc(rotuloEtapa(f))}</option>`).join("")}</select></label>
+        <label>Reprogramar para<input name="data_planejada" type="date"
+          value="${esc(x.data_planejada)}"></label>
+        <label class="inteiro">Nova pendência<input name="pendencia" maxlength="200"
+          placeholder="Ex.: falta tabela autorizada"></label>
+      </div><div class="acoes"><button type="submit">Salvar planejamento</button>
+      <button type="button" data-usar-cal="${esc(x.id)}">Usar como peça</button></div>
+      <p class="regra">Aprovado, exportado e publicado derivam da peça aprovada
+      por você, nunca deste clique.</p></form>
+      </article>`).join("") || vazio("Nada encontrado", "Ajuste fase, formato, status ou busca.");
+    $$(".form-cal").forEach(form => form.addEventListener("submit", async e => {
+      e.preventDefault();
+      try {
+        const j = await api("/api/calendario/atualizar",
+          { id: form.dataset.cal, ...Object.fromEntries(new FormData(form)) });
+        D.estado = j.estado; await recarregarEstado(); abrirAba("calendario");
+      } catch (err) { mostrarErro(err.message); }
+    }));
   };
-  ["f-fase", "f-formato", "f-q"].forEach(id =>
+  ["f-fase", "f-formato", "f-status", "f-q"].forEach(id =>
     $("#" + id).addEventListener("input", desenha));
   desenha();
 }
@@ -469,28 +522,134 @@ function renderImagens() {
   });
 }
 
+function cardConversa(c) {
+  const q = c.qualificacao || {}, o = c.origem || {};
+  const historico = (c.historico || []).map(h =>
+    `<li>${esc((h.em || "").slice(0, 10))} · ${esc(h.evento)}` +
+    `${h.detalhe ? ` · ${esc(h.detalhe)}` : ""}</li>`).join("");
+  return `<article class="card">
+    <h3>${esc(c.nome || "Sem nome")} ${c.teste ?
+      '<span class="status">teste fictício · fora dos indicadores</span>' : ""}</h3>
+    <div class="meta"><span class="status">${esc(rotuloEtapa(c.etapa))}</span> ·
+    palavra ${esc(c.palavra_chave || "não informada")} ·
+    origem ${o.atribuicao === "comprovada" ?
+      `comprovada: ${esc(o.publicacao_titulo || o.publicacao_id)}` :
+      "desconhecida, sem atribuição"} · canal ${esc(o.canal || "não informado")} ·
+    modo ${esc(c.modo)}</div>
+    <p><strong>Qualificação ${c.qualificado ? "completa" : "incompleta"}:</strong>
+    renda ${esc(q.renda_faixa || "não informada")} · FGTS ${esc(q.fgts)} ·
+    região ${esc(q.regiao || "não informada")} · prazo ${esc(q.prazo || "não informado")} ·
+    documentos ${esc(q.documentos_status)}</p>
+    <p><strong>Próxima ação:</strong> ${esc(c.proxima_acao || "não definida")} ·
+    retorno ${esc(c.proximo_retorno || "não marcado")}<br>
+    Visita: ${esc(c.visita.data || "não agendada")}${c.visita.realizada ? " · realizada" : ""} ·
+    Proposta: ${esc(c.proposta.status)}${c.perda.motivo ?
+      `<br>Perda: ${esc(c.perda.motivo)}` : ""}${c.indicacao.recebida ?
+      "<br>Indicação recebida." : ""}</p>
+    <form class="form-conv" data-conv="${esc(c.id)}"><div class="form-grade">
+      <label>Etapa<select name="etapa">${ETAPAS_CRM.map(e =>
+        `<option value="${e}" ${e === c.etapa ? "selected" : ""}>${esc(rotuloEtapa(e))}</option>`).join("")}</select></label>
+      <label>Próxima ação<input name="proxima_acao" maxlength="200"
+        value="${esc(c.proxima_acao)}"></label>
+      <label>Próximo retorno<input name="proximo_retorno" type="date"
+        value="${esc(c.proximo_retorno)}"></label>
+      <label>Data da visita<input name="visita_data" type="date"
+        value="${esc(c.visita.data)}"></label>
+      <label>Visita realizada<select name="visita_realizada">
+        <option value="nao" ${!c.visita.realizada ? "selected" : ""}>Não</option>
+        <option value="sim" ${c.visita.realizada ? "selected" : ""}>Sim</option></select></label>
+      <label>Proposta<select name="proposta_status">
+        ${["nenhuma", "enviada", "aceita", "recusada"].map(s =>
+          `<option ${s === c.proposta.status ? "selected" : ""}>${s}</option>`).join("")}</select></label>
+      <label class="inteiro">Motivo da perda<input name="motivo_perda" maxlength="200"
+        value="${esc(c.perda.motivo)}"></label>
+    </div><div class="acoes"><button type="submit">Atualizar conversa</button></div></form>
+    ${historico ? `<details><summary>Histórico</summary><ul>${historico}</ul></details>` : ""}
+  </article>`;
+}
+
 function renderConversas() {
+  const pecas = D.estado.pecas.filter(p => !p.teste);
   $("[data-painel=conversas]").innerHTML = `
-  <p class="eyebrow">Atendimento e vendas</p><h2>Conversas</h2>
-  <p>Origem, qualificação, conta, visita, proposta, fechamento, pós-venda e
-  indicação. Dados mínimos, sem documento sensível.</p>
-  <form id="form-conversa" class="card"><div class="form-grade">
-    <label>Nome<input name="nome" maxlength="120"></label>
-    <label>Palavra-chave<input name="palavra_chave" maxlength="30"></label>
-    <label>Etapa<select name="etapa"><option>recepcao</option><option>qualificacao</option>
-      <option>simulacao</option><option>selecao</option><option>visita</option>
-      <option>negociacao</option><option>venda</option><option>pos-venda</option></select></label>
+  <p class="eyebrow">CRM privado · atendimento e vendas</p><h2>Conversas</h2>
+  <p>Origem, qualificação, próxima ação, visita, proposta, perda e indicação.
+  Dados mínimos: faixa de renda e status, nunca documento completo, CPF ou
+  comprovante. Sem WhatsApp automático e sem cliente real em teste.</p>
+  <div class="acoes"><button data-conversa-teste>Criar conversa de teste fictícia</button></div>
+  <p class="regra">O teste nasce marcado, isolado e fora dos indicadores.</p>
+  <form id="form-conversa" class="card"><h3>Registrar conversa</h3><div class="form-grade">
+    <label>Nome ou apelido<input name="nome" maxlength="120" required></label>
+    <label>Palavra-chave<input name="palavra_chave" maxlength="30" placeholder="SIMULAR"></label>
+    <label>Publicação de origem<select name="publicacao_id">
+      <option value="">Desconhecida, sem atribuição</option>
+      ${pecas.map(p => `<option value="${esc(p.id)}">${esc(p.titulo)}</option>`).join("")}
+      </select></label>
+    <label>Canal<input name="canal" maxlength="40" placeholder="Instagram, WhatsApp, indicação"></label>
+    <label>Modo do conteúdo<select name="modo"><option value="desconhecido">Desconhecido</option>
+      <option value="presencial">Presencial</option><option value="faceless">Faceless</option></select></label>
+    <label>Faixa de renda<input name="renda_faixa" maxlength="60" placeholder="Ex.: até 3 salários"></label>
+    <label>FGTS<select name="fgts"><option value="nao_informado">Não informado</option>
+      <option value="sim">Tem</option><option value="nao">Não tem</option></select></label>
+    <label>Região pretendida<input name="regiao" maxlength="80"></label>
+    <label>Prazo<input name="prazo" maxlength="60" placeholder="Ex.: 3 meses"></label>
+    <label>Documentos<select name="documentos_status">
+      <option value="nao_informado">Não informado</option><option value="pronto">Prontos</option>
+      <option value="parcial">Parciais</option></select></label>
+    <label>Etapa<select name="etapa">${ETAPAS_CRM.map(e =>
+      `<option value="${e}">${esc(rotuloEtapa(e))}</option>`).join("")}</select></label>
+    <label>Próxima ação<input name="proxima_acao" maxlength="200"></label>
     <label>Próximo retorno<input name="proximo_retorno" type="date"></label>
   </div><div class="acoes"><button class="primario" type="submit">Registrar conversa</button></div></form>
-  <div class="grade">${D.estado.conversas.map(c => `<article class="card">
-    <h3>${esc(c.nome || "Sem nome")}</h3><div class="meta">${esc(c.palavra_chave)} ·
-    ${esc(c.etapa)} · retorno ${esc(c.proximo_retorno || "não marcado")}</div></article>`).join("") ||
-    vazio("Nenhuma conversa registrada", "Quando o primeiro SIMULAR chegar, registre aqui a origem e o próximo retorno.")}</div>`;
+  <div class="filtros">
+    <input id="c-q" type="search" placeholder="Buscar nome, palavra, região" aria-label="Buscar conversa">
+    <select id="c-etapa" aria-label="Filtrar por etapa"><option value="">Todas as etapas</option>
+      ${ETAPAS_CRM.map(e => `<option value="${e}">${esc(rotuloEtapa(e))}</option>`).join("")}</select>
+    <select id="c-origem" aria-label="Filtrar por origem"><option value="">Toda origem</option>
+      <option value="comprovada">Atribuição comprovada</option>
+      <option value="desconhecida">Origem desconhecida</option></select>
+    <select id="c-teste" aria-label="Filtrar testes"><option value="1">Com testes marcados</option>
+      <option value="0">Sem testes</option></select>
+  </div><p id="conv-total" class="meta"></p><div id="lista-conversas" class="grade"></div>`;
+  const desenha = () => {
+    const q = $("#c-q").value.toLowerCase(), etapa = $("#c-etapa").value,
+      origem = $("#c-origem").value, comTeste = $("#c-teste").value === "1";
+    const lista = D.estado.conversas.filter(c =>
+      (comTeste || !c.teste) && (!etapa || c.etapa === etapa) &&
+      (!origem || c.origem.atribuicao === origem) &&
+      JSON.stringify(c).toLowerCase().includes(q));
+    $("#conv-total").textContent = `${lista.length} conversa(s) na lista · ` +
+      `${lista.filter(c => c.teste).length} de teste, fora dos indicadores.`;
+    $("#lista-conversas").innerHTML = lista.map(cardConversa).join("") ||
+      vazio("Nenhuma conversa registrada",
+        "Quando o primeiro SIMULAR chegar, registre aqui a origem e o próximo retorno.");
+    $$(".form-conv").forEach(form => form.addEventListener("submit", async e => {
+      e.preventDefault();
+      try {
+        const f = Object.fromEntries(new FormData(form));
+        const j = await api("/api/conversas/atualizar", {
+          id: form.dataset.conv, etapa: f.etapa, proxima_acao: f.proxima_acao,
+          proximo_retorno: f.proximo_retorno, motivo_perda: f.motivo_perda,
+          visita: { data: f.visita_data, realizada: f.visita_realizada === "sim" },
+          proposta: { status: f.proposta_status } });
+        D.estado = j.estado; await recarregarEstado(); abrirAba("conversas");
+      } catch (err) { mostrarErro(err.message); }
+    }));
+  };
+  ["c-q", "c-etapa", "c-origem", "c-teste"].forEach(id =>
+    $("#" + id).addEventListener("input", desenha));
+  desenha();
   $("#form-conversa").addEventListener("submit", async e => {
     e.preventDefault();
     try {
-      const j = await api("/api/conversas", Object.fromEntries(new FormData(e.target)));
-      D.estado = j.estado; renderTudo(); abrirAba("conversas");
+      const f = Object.fromEntries(new FormData(e.target));
+      const peca = pecas.find(p => p.id === f.publicacao_id);
+      f.origem = { publicacao_id: f.publicacao_id || "",
+        publicacao_titulo: peca ? peca.titulo : "",
+        palavra_chave: f.palavra_chave, canal: f.canal,
+        atribuicao: f.publicacao_id ? "comprovada" : "desconhecida" };
+      if (peca && f.modo === "desconhecido" && peca.modo) f.modo = peca.modo;
+      const j = await api("/api/conversas", f);
+      D.estado = j.estado; await recarregarEstado(); abrirAba("conversas");
     } catch (err) { mostrarErro(err.message); }
   });
 }
@@ -510,16 +669,64 @@ function renderAgencia() {
   </div>`;
 }
 function renderResultados() {
-  const etapas = ["recepcao", "qualificacao", "simulacao", "selecao", "visita",
-    "negociacao", "venda", "pos-venda"];
+  const r = D.resultados || {};
+  const rec = r.recomendacao || {};
+  const modo = m => {
+    const x = (r.por_modo || {})[m] || {};
+    return `<article class="card"><h3>${esc(m)}</h3>
+      <p><strong>${traco(x.conversas)}</strong> conversa(s) ·
+      <strong>${traco(x.qualificadas)}</strong> qualificada(s) ·
+      taxa de qualificação <strong>${pct(x.taxa_qualificacao)}</strong></p>
+      <p class="meta">${esc(x.leitura || "sem registro")}</p></article>`;
+  };
   $("[data-painel=resultados]").innerHTML = `
   <p class="eyebrow">Prova comercial</p><h2>Resultados</h2>
-  <p>Sem número inventado. Traço significa ainda sem medição registrada.</p>
-  <div class="kpi-grade">${etapas.map(e => {
-    const n = D.estado.conversas.filter(c => c.etapa === e).length;
-    return `<div class="kpi"><strong>${numeroOuTraco(n)}</strong><span>${esc(e)}</span></div>`;
-  }).join("")}</div>`;
+  <p>${esc(r.regra || "Só registros existentes.")} Testes excluídos:
+  ${esc((r.excluidos || {}).testes ?? 0)} · duplicidades excluídas:
+  ${esc((r.excluidos || {}).duplicidades ?? 0)}.</p>
+  ${r.tem_registro ? "" : `<div class="alertas"><strong>Sem registro real ainda.</strong>
+    Traço significa ausência de registro, não zero e não resultado ruim.</div>`}
+  <div class="kpi-grade">
+    <div class="kpi"><strong>${traco(r.conversas)}</strong><span>Conversas reais</span></div>
+    <div class="kpi"><strong>${traco(r.qualificadas)}</strong><span>Qualificadas · taxa ${pct((r.taxas || {}).qualificacao)}</span></div>
+    <div class="kpi"><strong>${traco(r.visitas_realizadas)}</strong><span>Visitas realizadas de ${traco(r.visitas_agendadas)} agendada(s)</span></div>
+    <div class="kpi"><strong>${traco(r.propostas)}</strong><span>Propostas</span></div>
+    <div class="kpi"><strong>${traco(r.vendas)}</strong><span>Vendas · taxa ${pct((r.taxas || {}).venda)}</span></div>
+    <div class="kpi"><strong>${traco(r.perdas)}</strong><span>Perdas registradas</span></div>
+    <div class="kpi"><strong>${traco(r.indicacoes)}</strong><span>Indicações recebidas</span></div>
+    <div class="kpi"><strong>${traco((r.atribuicao || {}).comprovada)}</strong>
+      <span>Atribuição comprovada · ${traco((r.atribuicao || {}).desconhecida)} desconhecida, sem atribuição</span></div>
+  </div>
+  <p class="regra">Taxas só aparecem com amostra mínima de ${esc(r.amostra_minima ?? 10)}
+  conversas reais. Abaixo disso, traço e nenhuma conclusão.</p>
+  <div class="secao-cabeca"><div><h2>Funil por etapa</h2></div></div>
+  <div class="kpi-grade">${ETAPAS_CRM.map(e =>
+    `<div class="kpi"><strong>${traco((r.por_etapa || {})[e])}</strong>
+     <span>${esc(rotuloEtapa(e))}</span></div>`).join("")}</div>
+  <div class="secao-cabeca"><div><h2>Presencial x faceless</h2>
+    <p>Comparação só conclui com amostra suficiente dos dois lados.</p></div></div>
+  <div class="grade-2">${modo("presencial")}${modo("faceless")}</div>
+  <div class="grade-2">
+    <article class="card"><h3>Atribuição por publicação</h3>
+      ${((r.atribuicao || {}).por_publicacao || []).map(x =>
+        `<p><strong>${esc(x.publicacao_titulo || x.publicacao_id)}</strong> ·
+        palavra ${esc(x.palavra_chave || "—")} · ${esc(x.conversas)} conversa(s) ·
+        ${esc(x.qualificadas)} qualificada(s)</p>`).join("") ||
+        "<p>Nenhuma atribuição comprovada ainda. Origem desconhecida não recebe crédito.</p>"}
+    </article>
+    <article class="card"><h3>Motivos de perda</h3>
+      ${Object.entries(r.perda_motivos || {}).map(([m, n]) =>
+        `<p>${esc(m)}: <strong>${esc(n)}</strong></p>`).join("") ||
+        "<p>Nenhuma perda registrada.</p>"}
+    </article>
+  </div>
+  <section class="card"><h3>Recomendação com evidência</h3>
+    <p><strong>${esc(rec.texto || "Sem recomendação ainda.")}</strong></p>
+    <p>Evidência: ${esc(rec.evidencia || "sem registro")}</p>
+    <p class="meta">Limite: ${esc(rec.limite || "não altera calendário nem gasto.")}</p>
+  </section>`;
 }
+
 function renderMarca() {
   $("[data-painel=marca]").innerHTML = `
   <p class="eyebrow">Identidade autoral</p><h2>Marca</h2>
@@ -559,6 +766,11 @@ function renderCompliance() {
     <div class="acoes"><button class="primario" data-provar-backup>Provar backup isolado</button></div>
   </section>`;
 }
+async function recarregarEstado() {
+  const r = await fetch("/api/state");
+  if (r.ok) { const j = await r.json(); D = { ...D, ...j }; }
+  renderTudo();
+}
 function renderTudo() {
   renderHoje(); renderCriar(); renderCalendario(); renderBiblioteca();
   renderImagens(); renderConversas(); renderAgencia(); renderResultados();
@@ -585,6 +797,12 @@ document.addEventListener("click", async e => {
       const j = await api("/api/backup/provar-isolado", { confirmar: true });
       D.estado = j.estado; renderTudo(); abrirAba("compliance"); return;
     }
+    if (e.target.closest("[data-conversa-teste]")) {
+      const j = await api("/api/conversas/teste", { nome: "Fluxo CRM",
+        palavra_chave: "TESTE", canal: "teste isolado", etapa: "recepcao",
+        proxima_acao: "Conferir o fluxo e apagar da leitura comercial" });
+      D.estado = j.estado; await recarregarEstado(); abrirAba("conversas"); return;
+    }
     const detalhe = e.target.closest("[data-detalhe]");
     if (detalhe) {
       detalheId = detalhe.dataset.detalhe; renderTudo(); abrirAba("criar"); return;
@@ -602,7 +820,7 @@ document.addEventListener("click", async e => {
         { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = "peca-aprovada.json"; a.click();
+      a.download = `pacote-${j.pacote.id}-v${j.pacote.versao}.json`; a.click();
       URL.revokeObjectURL(a.href); return;
     }
     const restaurar = e.target.closest("[data-restaurar]");
@@ -613,8 +831,10 @@ document.addEventListener("click", async e => {
     }
     const usarCal = e.target.closest("[data-usar-cal]");
     if (usarCal) {
+      const item = (D.calendario?.itens || []).find(i => i.id === usarCal.dataset.usarCal);
       const x = D.base.esteira.find(i => i.ID === usarCal.dataset.usarCal);
       const j = await api("/api/pecas", { titulo: x.Gancho, formato: x.Formato,
+        data: item?.data_planejada || "", calendario_id: x.ID,
         cta: String(x.CTA || "").split(/\s/)[0], origem: "calendario-90",
         direcao: x.Conteúdo, legenda: x.Legenda || "" });
       D.estado = j.estado; renderTudo(); abrirAba("criar"); return;

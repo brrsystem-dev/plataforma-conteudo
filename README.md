@@ -132,3 +132,31 @@ Agência 360, Resultados, Marca e Compliance.
   SIMULAR só no fechamento. Sem nome, CRECI, assinatura, número ou promessa.
   Detalhe mostra as 6 páginas e checklist de qualidade; exportação em
   rascunho segue bloqueada.
+
+## P3 CRM privado, P4 calendário, P5 resultados
+
+- **P3 Conversas (CRM privado):** origem com publicação/palavra-chave/canal e
+  atribuição comprovada só com publicação identificada; qualificação por faixa
+  de renda, FGTS, região, prazo e status de documentos; etapas recepção →
+  qualificação → simulação → seleção → visita agendada/realizada → proposta →
+  negociação → venda → pós-venda → indicação/perdido; próxima ação, retorno,
+  visita, proposta, motivo de perda, indicação e histórico com ator/data.
+  Busca e filtros por etapa/origem/teste. Dados mínimos: CPF, documento
+  completo, conta ou comprovante são recusados no backend. Sem WhatsApp
+  automático. Conversa de teste nasce fictícia, marcada e fora dos indicadores.
+  Endpoints autenticados: `GET/POST /api/conversas`, `POST /api/conversas/teste`,
+  `POST /api/conversas/atualizar`.
+- **P4 Calendário:** estoque da Bíblia, planejamento, aprovação e publicação
+  distintos. Estados planejado, rascunho, produção, revisão, bloqueado,
+  aguardando aprovação, aprovado, exportado e publicado; filtros por
+  fase/formato/status/busca; reprogramar data, pendências por item e conflitos
+  de mesma data/fora da janela. Aprovado/exportado/publicado derivam da peça,
+  nunca de clique no calendário; `POST /api/calendario/aprovar` é recusado e o
+  calendário real segue **não aprovado**. Exportação só de versão aprovada pelo
+  Andre, com manifesto (versão, autoria, data, hash, ativos, fontes/premissas,
+  marca d'água em zona segura e CRECI só por comando explícito, nunca automático).
+- **P5 Resultados:** só registros existentes. Ausência de registro é traço,
+  não zero; testes e duplicidades excluídos e contados; origem desconhecida
+  sem atribuição; perda com motivos; presencial x faceless e taxas só com
+  amostra mínima de 10 conversas reais; recomendação sempre com evidência e
+  limite, sem alterar calendário nem gasto. `GET /api/resultados` autenticado.
