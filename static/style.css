@@ -198,6 +198,38 @@ details{margin-top:.8rem}summary{cursor:pointer;font-weight:700;min-height:44px}
 .kpi span{overflow-wrap:anywhere}
 @media(max-width:430px){.filtros>*{flex-basis:100%}.kpi-grade{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 
+/* Fechamento: feedback de ação crítica, Paulista reconhecível e lote retomável */
+button.ocupado{opacity:.72;cursor:wait}
+button.ocupado::after{content:"";display:inline-block;width:.72em;height:.72em;
+  margin-left:.5em;border:2px solid currentColor;border-top-color:transparent;
+  border-radius:50%;vertical-align:-.08em;animation:girar .8s linear infinite}
+@keyframes girar{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){button.ocupado::after{animation:none}}
+.login::before,.login::after{content:none}
+.login .paulista-cena{position:absolute;left:0;right:0;bottom:0;width:100%;
+  height:min(52dvh,430px);opacity:.92;pointer-events:none}
+.login-card{z-index:2;margin-bottom:12dvh}
+.hero-main .paulista-cena{position:absolute;right:0;bottom:0;width:min(760px,92%);
+  height:auto;max-height:78%;opacity:.52;pointer-events:none}
+.hero-main::after{content:none}
+.lote-resumo{margin:.7rem 0}
+.lote-resumo:not(:empty){background:var(--salvia);border-radius:12px;padding:.8rem 1rem}
+@media(max-width:430px){
+  .login-card{margin-bottom:18dvh}
+  .hero-main .paulista-cena{width:118%;right:-18%;opacity:.42}
+}
+.hero-main{padding-bottom:8.2rem}
+.hero-main .paulista-cena{width:100%;right:0;opacity:.68;max-height:46%}
+@media(max-width:430px){
+  .hero-main{padding-bottom:6.8rem}
+  .hero-main .paulista-cena{width:100%;right:0;opacity:.62}
+}
+@media(max-width:380px){
+  .topbar{padding:.7rem .65rem;gap:.45rem}
+  .top-acoes{gap:.4rem}
+  .selo{font-size:.7rem;padding:.18rem .45rem}
+  #logout{padding:.45rem .6rem}
+}
 #kit{min-width:0;margin:1rem 0;border:1px solid var(--linha);border-radius:12px;
   display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:10px}
 #kit p,#kit legend{grid-column:1/-1}

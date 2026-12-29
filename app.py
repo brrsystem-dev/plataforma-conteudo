@@ -832,6 +832,7 @@ def normalizar_conversa(original):
                       "de": _txt(indicacao.get("de"), 120)},
         "modo": modo if modo in ("presencial", "faceless") else "desconhecido",
         "duplicado_de": _txt(c.get("duplicado_de"), 60),
+        "chave_idempotencia": _txt(c.get("chave_idempotencia"), 80),
         "historico": c.get("historico") if isinstance(c.get("historico"), list) else [],
         "criado_em": _txt(c.get("criado_em"), 30),
         "atualizado_em": _txt(c.get("atualizado_em"), 30),
@@ -1768,10 +1769,22 @@ class App(BaseHTTPRequestHandler):
             return self.reply({"ok": True, "pacote": pacote,
                                "regra": "Exportar só peça aprovada pelo Andre, com manifesto. Nada foi publicado."})
         elif path in ("/api/conversas", "/api/conversas/teste"):
+            eh_teste = path.endswith("/teste")
+            chave = _txt(d.get("chave_idempotencia"), 80)
+            if eh_teste:
+                # Clique duplicado/outra aba: um único teste CRM canônico por
+                # chave; sem chave, o mesmo teste marcado não duplica.
+                existente = next((c for c in estado["conversas"] if c.get("teste") and (
+                    (chave and c.get("chave_idempotencia") == chave) or
+                    (not chave and c.get("palavra_chave") == "TESTE" and
+                     "Fluxo CRM" in str(c.get("nome", ""))))), None)
+                if existente:
+                    return self.reply({"ok": True, "estado": estado,
+                                       "conversa": existente,
+                                       "duplicado_evitado": True})
             try:
                 conversa = criar_conversa(
-                    d, email_da_sessao(self._token()),
-                    teste=path.endswith("/teste"))
+                    d, email_da_sessao(self._token()), teste=eh_teste)
             except ValueError as exc:
                 return self.reply({"error": str(exc)}, 400)
             estado["conversas"].append(conversa)

@@ -23,6 +23,37 @@ async function api(path, body) {
     "Falha na solicitação.");
   return j;
 }
+
+const emAndamento = new Set();
+async function acaoCritica(botao, chave, rotulo, fn) {
+  if (!botao || botao.disabled || emAndamento.has(chave)) return;
+  emAndamento.add(chave);
+  const textoOriginal = botao.textContent;
+  botao.disabled = true;
+  botao.dataset.ocupado = "1";
+  botao.setAttribute("aria-busy", "true");
+  botao.classList.add("ocupado");
+  botao.textContent = rotulo;
+  try { return await fn(); }
+  finally {
+    emAndamento.delete(chave);
+    if (botao.isConnected) {
+      botao.disabled = false;
+      delete botao.dataset.ocupado;
+      botao.removeAttribute("aria-busy");
+      botao.classList.remove("ocupado");
+      botao.textContent = textoOriginal;
+    }
+  }
+}
+function protegerFormulario(form, chave, rotulo, fn) {
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const botao = e.submitter || form.querySelector("[type=submit]");
+    await acaoCritica(botao, chave, rotulo, () => fn(e));
+  });
+}
+
 async function carregar() {
   try {
     const r = await fetch("/api/state");
@@ -50,10 +81,11 @@ const errosLogin = { "nao-autorizado": "Este Gmail não está autorizado.",
   tentativas: "Muitas tentativas. Aguarde 10 minutos." };
 const erroLogin = new URLSearchParams(location.search).get("erro");
 if (erroLogin) $("#login-erro").textContent = errosLogin[erroLogin] || errosLogin.login;
-$("#logout").addEventListener("click", async () => {
-  await api("/api/logout", {}).catch(() => {});
-  location.href = "/";
-});
+$("#logout").addEventListener("click", e =>
+  acaoCritica(e.currentTarget, "logout", "Saindo…", async () => {
+    await api("/api/logout", {}).catch(() => {});
+    location.href = "/";
+  }));
 $("#recolher").addEventListener("click", () => {
   const recolhido = $("#app").classList.toggle("recolhido");
   $("#recolher").textContent = recolhido ? "›" : "‹";
@@ -190,6 +222,23 @@ function somaMetricas(campo) {
 }
 const numeroOuTraco = n => n ? n : "—";
 
+
+function cenaPaulista() {
+  return `<svg class="paulista-cena" viewBox="0 0 900 360" aria-hidden="true" focusable="false" preserveAspectRatio="xMidYMax slice">
+<defs><pattern id="janelas-paulista" width="26" height="30" patternUnits="userSpaceOnUse"><rect x="5" y="6" width="12" height="15" fill="#E7B746" opacity=".55"/></pattern></defs>
+<g fill="#26332B"><rect x="0" y="70" width="86" height="220"/><rect x="96" y="28" width="64" height="262"/><rect x="640" y="52" width="78" height="238"/><rect x="728" y="92" width="58" height="198"/><rect x="820" y="40" width="80" height="250"/></g>
+<g fill="url(#janelas-paulista)"><rect x="0" y="70" width="86" height="220"/><rect x="96" y="28" width="64" height="262"/><rect x="640" y="52" width="78" height="238"/><rect x="728" y="92" width="58" height="198"/><rect x="820" y="40" width="80" height="250"/></g>
+<g stroke="#E7B746" stroke-width="5" fill="none" opacity=".9"><path d="M560 290 L596 42 L632 290 M574 205 H618 M584 140 H608 M596 42 V14"/><path d="M574 205 L608 140 M618 205 L584 140"/></g>
+<circle cx="596" cy="12" r="7" fill="#E7B746"/>
+<g><rect x="205" y="118" width="330" height="74" fill="#F4F4F1"/><rect x="205" y="118" width="330" height="16" fill="#C1272D"/><rect x="232" y="192" width="26" height="98" fill="#C1272D"/><rect x="482" y="192" width="26" height="98" fill="#C1272D"/><rect x="205" y="184" width="330" height="12" fill="#C1272D"/><text x="370" y="164" text-anchor="middle" font-family="Arial" font-size="34" font-weight="800" letter-spacing="8" fill="#202722">MASP</text></g>
+<polygon points="0,360 250,290 650,290 900,360" fill="#17212B"/>
+<g stroke="#F4F4F1" stroke-width="7" stroke-dasharray="42 30" opacity=".85"><path d="M120 360 L390 292 M780 360 L515 292"/></g>
+<g fill="#F4F4F1" opacity=".8"><polygon points="330,344 405,344 392,330 342,330"/><polygon points="430,344 505,344 493,330 442,330"/><polygon points="530,344 590,344 580,330 540,330"/></g>
+<g><rect x="690" y="258" width="118" height="38" rx="8" fill="#E7B746"/><rect x="702" y="266" width="82" height="14" fill="#202722" opacity=".75"/><circle cx="716" cy="298" r="9" fill="#111"/><circle cx="782" cy="298" r="9" fill="#111"/></g>
+<text x="24" y="338" font-family="Arial" font-size="19" font-weight="800" letter-spacing="4" fill="#F4F4F1">AV. PAULISTA</text>
+</svg>`;
+}
+
 function renderHoje() {
   const cal = D.base.calendario_janeiro, pecas = D.estado.pecas;
   const p2 = pecas.find(p => p.id === "p2-001");
@@ -206,7 +255,7 @@ function renderHoje() {
   ] : [];
   $("[data-painel=hoje]").innerHTML = `
   <div class="hero">
-    <section class="hero-main"><p class="eyebrow">Seu dia, André</p>
+    <section class="hero-main">${cenaPaulista()}<p class="eyebrow">Seu dia, André</p>
       <h1>O que precisa avançar para vender hoje?</h1>
       <p>Estúdio criativo, calendário, conversas e prova comercial em uma mesa só.
       Sem número inventado, sem publicação sem sua aprovação.</p>
@@ -280,8 +329,7 @@ function renderCriar() {
   <div id="detalhe-criar">${detalhe ? detalhePeca(detalhe) : ""}</div>
   <div class="grade">${D.estado.pecas.map(cardPeca).join("") ||
     vazio("Nenhuma peça ainda", "Crie um rascunho ou use um item do calendário e da Bíblia.")}</div>`;
-  $("#form-peca").addEventListener("submit", async e => {
-    e.preventDefault();
+  protegerFormulario($("#form-peca"), "form-peca", "Salvando rascunho…", async e => {
     try {
       const f = Object.fromEntries(new FormData(e.target));
       f.creci_na_peca = f.creci_explicito === "sim";
@@ -347,8 +395,8 @@ function renderCalendario() {
       <p class="regra">Aprovado, exportado e publicado derivam da peça aprovada
       por você, nunca deste clique.</p></form>
       </article>`).join("") || vazio("Nada encontrado", "Ajuste fase, formato, status ou busca.");
-    $$(".form-cal").forEach(form => form.addEventListener("submit", async e => {
-      e.preventDefault();
+    $$(".form-cal").forEach(form => protegerFormulario(form,
+      `form-cal-${form.dataset.cal}`, "Salvando planejamento…", async e => {
       try {
         const j = await api("/api/calendario/atualizar",
           { id: form.dataset.cal, ...Object.fromEntries(new FormData(form)) });
@@ -435,8 +483,10 @@ function renderImagens() {
       </article>`).join("") ||
       vazio("Nenhuma miniatura real ainda", "Envie o lote autorizado abaixo para sincronizar a galeria.")}</div>
     <form id="form-lote-ativos"><h3>Sincronizar lote da galeria</h3>
-      <p>Selecione até 94 PNG, JPEG ou WebP de uma vez. O navegador envia em
-      lotes pequenos, mostra progresso e erro por arquivo, e o servidor descarta
+      <p>Selecione até 94 PNG, JPEG ou WebP de uma vez. Envio em lotes pequenos
+      com progresso, erro por arquivo e retomada: se interromper, selecione os
+      mesmos arquivos e continue só dos pendentes. O checkpoint guarda apenas
+      nome, tamanho e status no navegador, nunca o original. O servidor descarta
       cada original depois de gerar a miniatura WebP privada.</p>
       <div class="form-grade">
       <label class="inteiro">Arquivos autorizados<input name="arquivos" type="file" multiple
@@ -448,9 +498,11 @@ function renderImagens() {
       </div>
       <progress id="lote-progresso" class="progresso hidden" max="100" value="0"
         aria-label="Progresso do envio do lote"></progress>
+      <div id="lote-resumo" class="lote-resumo" role="status" aria-live="polite"></div>
       <p id="lote-status" class="meta" role="status" aria-live="polite"></p>
       <ul id="lote-erros" class="lista-erros"></ul>
-      <div class="acoes"><button class="primario" type="submit">Sincronizar lote autenticado</button></div>
+      <div class="acoes"><button class="primario" id="lote-enviar" type="submit">Sincronizar lote autenticado</button>
+      <button type="button" id="lote-limpar">Limpar checkpoint</button></div>
     </form>
   </section>
   <div class="filtros">
@@ -483,40 +535,122 @@ function renderImagens() {
     leitor.onerror = reject;
     leitor.readAsDataURL(arquivo);
   });
-  $("#form-lote-ativos").addEventListener("submit", async e => {
-    e.preventDefault();
+  const CHAVE_LOTE = "galeria-lote-v1";
+  const lerCheckpoint = () => {
+    try { return JSON.parse(localStorage.getItem(CHAVE_LOTE) || "null"); }
+    catch { return null; }
+  };
+  const salvarCheckpoint = cp => {
+    try { localStorage.setItem(CHAVE_LOTE, JSON.stringify(cp)); } catch {}
+  };
+  const barra = $("#lote-progresso"), status = $("#lote-status"),
+    errosEl = $("#lote-erros"), resumo = $("#lote-resumo"),
+    botaoLote = $("#lote-enviar"), inputArquivos = $("[name=arquivos]");
+  const mostrarCheckpoint = () => {
+    const cp = lerCheckpoint();
+    if (!cp || !cp.total) { resumo.innerHTML = ""; return; }
+    const feitos = Object.values(cp.itens || {}).filter(x => x.status === "ok").length;
+    const comErro = Object.entries(cp.itens || {}).filter(([, x]) => x.status === "erro");
+    const pendentes = cp.total - feitos - comErro.length;
+    barra.classList.remove("hidden");
+    barra.value = cp.total ? Math.round((feitos + comErro.length) / cp.total * 100) : 0;
+    resumo.innerHTML = `<strong>Checkpoint do lote:</strong> ${feitos} sincronizado(s) · ` +
+      `${comErro.length} com erro · ${pendentes} pendente(s) de ${cp.total}. ` +
+      (pendentes || comErro.length
+        ? "Selecione os mesmos arquivos e toque em Retomar para continuar só do que falta."
+        : "Lote concluído. Originais nunca foram guardados no navegador.");
+    botaoLote.textContent = pendentes || comErro.length
+      ? "Retomar lote pendente" : "Sincronizar lote autenticado";
+    errosEl.innerHTML = comErro.map(([nome, x]) =>
+      `<li>${esc(nome)}: ${esc(x.erro || "erro no envio")}</li>`).join("");
+  };
+  mostrarCheckpoint();
+  $("#lote-limpar").addEventListener("click", () => {
+    localStorage.removeItem(CHAVE_LOTE);
+    barra.classList.add("hidden"); resumo.innerHTML = "";
+    errosEl.innerHTML = ""; status.textContent = "Checkpoint limpo.";
+    botaoLote.textContent = "Sincronizar lote autenticado";
+  });
+  inputArquivos.addEventListener("change", () => {
+    const total = inputArquivos.files.length;
+    const jaNoServidor = [...inputArquivos.files]
+      .filter(a => porArquivo.has(a.name)).length;
+    status.textContent = total
+      ? `${Math.min(total, 94)} arquivo(s) selecionado(s)` +
+        (total > 94 ? ` (limite 94; ${total - 94} fora do lote)` : "") +
+        ` · ${jaNoServidor} já sincronizado(s) no servidor serão pulados na retomada.`
+      : "";
+  });
+  protegerFormulario($("#form-lote-ativos"), "form-lote-ativos",
+    "Sincronizando lote…", async e => {
     const f = new FormData(e.target);
-    const arquivos = [...e.target.querySelector("[name=arquivos]").files].slice(0, 94);
-    const barra = $("#lote-progresso"), status = $("#lote-status"), erros = $("#lote-erros");
+    const selecionados = [...inputArquivos.files];
+    const arquivos = selecionados.slice(0, 94);
     const catalogo = new Map(g.map(x => [x.arquivo, x]));
-    let feitos = 0, sincronizadosLote = 0;
-    barra.classList.remove("hidden"); erros.innerHTML = "";
+    let cp = lerCheckpoint();
+    if (!cp || cp.total !== arquivos.length ||
+        !arquivos.every(a => cp.itens && cp.itens[a.name])) {
+      cp = { total: arquivos.length, itens: {}, atualizado_em: new Date().toISOString() };
+      arquivos.forEach(a => { cp.itens[a.name] =
+        { tamanho: a.size, modificado: a.lastModified, status: "pendente" }; });
+    }
+    // Já sincronizado no servidor conta como feito, sem reenviar original.
+    arquivos.forEach(a => {
+      if (porArquivo.has(a.name)) cp.itens[a.name].status = "ok";
+    });
+    salvarCheckpoint(cp);
+    const pendentes = arquivos.filter(a => cp.itens[a.name].status !== "ok");
+    let processadosAgora = 0;
+    barra.classList.remove("hidden");
+    const atualizar = () => {
+      salvarCheckpoint(cp); mostrarCheckpoint();
+      const feitos = Object.values(cp.itens).filter(x => x.status === "ok").length;
+      const comErro = Object.values(cp.itens).filter(x => x.status === "erro").length;
+      status.textContent = `Progresso: ${feitos + comErro}/${arquivos.length} processados · ` +
+        `${feitos} sincronizado(s) · ${comErro} erro(s) · ` +
+        `${arquivos.length - feitos - comErro} pendente(s).`;
+    };
+    atualizar();
     try {
-      for (let i = 0; i < arquivos.length; i += 2) {
-        const parte = arquivos.slice(i, i + 2);
-        const itens = [];
+      for (let i = 0; i < pendentes.length; i += 2) {
+        const parte = pendentes.slice(i, i + 2);
+        const itens = [], invalidos = [];
         for (const arquivo of parte) {
+          if (!["image/png", "image/jpeg", "image/webp"].includes(arquivo.type) &&
+              !/\.(png|jpe?g|webp)$/i.test(arquivo.name)) {
+            invalidos.push(arquivo); continue;
+          }
           const ref = catalogo.get(arquivo.name);
           itens.push({ arquivo: arquivo.name, nome: arquivo.name,
             categoria: ref?.categoria || "autorizado", origem: f.get("origem"),
             direitos_confirmados: f.get("direitos") === "sim",
             imagem_base64: await lerBase64(arquivo) });
         }
-        const j = await api("/api/ativos/lote", { itens });
-        D.estado = j.estado; D.limites_ativos = j.limites_ativos;
-        feitos += j.processados; sincronizadosLote += j.sincronizados;
-        (j.erros || []).forEach(x => {
-          const li = document.createElement("li");
-          li.textContent = `${x.arquivo}: ${x.erro}`; erros.appendChild(li);
-        });
-        barra.value = Math.round(feitos / arquivos.length * 100);
-        status.textContent = `Progresso: ${feitos}/${arquivos.length} processados · ` +
-          `${sincronizadosLote} miniatura(s) sincronizada(s) · ${erros.children.length} erro(s).`;
+        invalidos.forEach(a => { cp.itens[a.name] =
+          { ...cp.itens[a.name], status: "erro", erro: "Formato aceito: PNG, JPEG ou WebP." }; });
+        if (itens.length) {
+          const j = await api("/api/ativos/lote", { itens });
+          D.estado = j.estado; D.limites_ativos = j.limites_ativos;
+          const comErro = new Map((j.erros || []).map(x => [x.arquivo, x.erro]));
+          itens.forEach(it => {
+            cp.itens[it.arquivo] = { ...cp.itens[it.arquivo],
+              status: comErro.has(it.arquivo) ? "erro" : "ok",
+              erro: comErro.get(it.arquivo) || "" };
+          });
+        }
+        processadosAgora += parte.length;
+        cp.atualizado_em = new Date().toISOString();
+        atualizar();
       }
-      status.textContent += " Lote concluído. Originais descartados pelo servidor.";
-      setTimeout(() => { renderTudo(); abrirAba("imagens"); }, 900);
+      const comErro = Object.values(cp.itens).filter(x => x.status === "erro").length;
+      status.textContent = comErro
+        ? `Lote pausado com ${comErro} erro(s). Corrija e toque em Retomar: só os erros e pendentes reenviam.`
+        : "Lote concluído. Originais descartados pelo servidor e nunca guardados no navegador.";
+      if (!comErro) setTimeout(() => { renderTudo(); abrirAba("imagens"); }, 900);
     } catch (err) {
-      status.textContent = `Lote interrompido após ${feitos}/${arquivos.length}: ${err.message}`;
+      salvarCheckpoint(cp); mostrarCheckpoint();
+      status.textContent = `Lote interrompido após ${processadosAgora} arquivo(s) nesta ` +
+        `tentativa: ${err.message} Selecione os mesmos arquivos e toque em Retomar.`;
       mostrarErro(err.message);
     }
   });
@@ -622,8 +756,8 @@ function renderConversas() {
     $("#lista-conversas").innerHTML = lista.map(cardConversa).join("") ||
       vazio("Nenhuma conversa registrada",
         "Quando o primeiro SIMULAR chegar, registre aqui a origem e o próximo retorno.");
-    $$(".form-conv").forEach(form => form.addEventListener("submit", async e => {
-      e.preventDefault();
+    $$(".form-conv").forEach(form => protegerFormulario(form,
+      `form-conv-${form.dataset.conv}`, "Atualizando conversa…", async e => {
       try {
         const f = Object.fromEntries(new FormData(form));
         const j = await api("/api/conversas/atualizar", {
@@ -638,8 +772,8 @@ function renderConversas() {
   ["c-q", "c-etapa", "c-origem", "c-teste"].forEach(id =>
     $("#" + id).addEventListener("input", desenha));
   desenha();
-  $("#form-conversa").addEventListener("submit", async e => {
-    e.preventDefault();
+  protegerFormulario($("#form-conversa"), "form-conversa",
+    "Registrando conversa…", async e => {
     try {
       const f = Object.fromEntries(new FormData(e.target));
       const peca = pecas.find(p => p.id === f.publicacao_id);
@@ -778,6 +912,31 @@ function renderTudo() {
 }
 
 document.addEventListener("click", async e => {
+  const critico = e.target.closest("[data-p2],[data-criar-teste]," +
+    "[data-provar-backup],[data-conversa-teste],[data-status]," +
+    "[data-exportar],[data-restaurar],[data-usar-cal],[data-usar-biblia]");
+  if (critico) {
+    if (critico.disabled || critico.dataset.ocupado) return;
+    const chave = "clique-" + (critico.dataset.conversaTeste !== undefined
+      ? "conversa-teste" : critico.dataset.p2 !== undefined ? "p2-001"
+      : critico.dataset.criarTeste !== undefined ? "peca-teste"
+      : critico.dataset.provarBackup !== undefined ? "backup"
+      : critico.dataset.status ? `status-${critico.dataset.id}-${critico.dataset.status}`
+      : critico.dataset.exportar ? `exportar-${critico.dataset.exportar}`
+      : critico.dataset.restaurar ? `restaurar-${critico.dataset.restaurar}`
+      : critico.dataset.usarCal ? `usar-cal-${critico.dataset.usarCal}`
+      : `usar-biblia-${critico.dataset.usarBiblia}`);
+    const rotulo = critico.dataset.conversaTeste !== undefined
+      ? "Criando teste CRM…" : critico.dataset.provarBackup !== undefined
+      ? "Provando backup…" : critico.dataset.exportar ? "Exportando…"
+      : critico.dataset.status === "aprovada" ? "Aprovando…"
+      : "Aguarde, processando…";
+    await acaoCritica(critico, chave, rotulo, () => tratarClique(e));
+    return;
+  }
+  await tratarClique(e);
+});
+async function tratarClique(e) {
   try {
     mostrarErro("");
     const ir = e.target.closest("[data-ir]");
@@ -799,6 +958,7 @@ document.addEventListener("click", async e => {
     }
     if (e.target.closest("[data-conversa-teste]")) {
       const j = await api("/api/conversas/teste", { nome: "Fluxo CRM",
+        chave_idempotencia: "crm-teste-fluxo-v1",
         palavra_chave: "TESTE", canal: "teste isolado", etapa: "recepcao",
         proxima_acao: "Conferir o fluxo e apagar da leitura comercial" });
       D.estado = j.estado; await recarregarEstado(); abrirAba("conversas"); return;
@@ -849,7 +1009,7 @@ document.addEventListener("click", async e => {
       D.estado = j.estado; renderTudo(); abrirAba("criar"); return;
     }
   } catch (err) { mostrarErro(err.message); }
-});
+}
 function renderOficina() {
   const painel = $("[data-painel=oficina]");
   const m = D.estado.oficina || {};
@@ -935,8 +1095,8 @@ function renderOficina() {
   for (const editor of $$("[data-edicao]", painel)) {
     const p = fila.find(item => item.id === editor.dataset.edicao);
     p.paginas.forEach((pg, i) => { editor.elements["texto" + i].value = pg.texto; });
-    editor.onsubmit = async e => {
-      e.preventDefault();
+    protegerFormulario(editor, "oficina-editar-" + editor.dataset.edicao,
+      "Salvando…", async e => {
       const f = new FormData(editor);
       const paginas = p.paginas.map((pg, i) => ({ ...pg,
         titulo: f.get("titulo" + i) ?? "", texto: f.get("texto" + i) }));
@@ -948,7 +1108,7 @@ function renderOficina() {
         await api("/api/pecas/atualizar", { id: p.id, campos });
         await recarregarEstado();
       } catch (erro) { mostrarErro(erro.message); }
-    };
+    });
   }
   const form = $("#plano");
   form.elements.tom.value = m.tom || "direto";
@@ -963,9 +1123,8 @@ function renderOficina() {
   };
   folha();
   $("#mais").onclick = folha;
-  $("#exato").onclick = async e => {
-    const b = e.currentTarget;
-    b.disabled = true;
+  $("#exato").onclick = e => acaoCritica(e.currentTarget, "oficina-exato",
+    "Criando arte…", async () => {
     try {
       const textos = $$("#folhas textarea").map(t => t.value);
       const j = await api("/api/oficina/exato", { textos, kit: lerKit(), modelo: form.elements.modelo.value });
@@ -973,8 +1132,7 @@ function renderOficina() {
       await recarregarEstado();
       abrirAba("criar");
     } catch (erro) { $("#retorno").textContent = erro.message; }
-    finally { b.disabled = false; }
-  };
+  });
   const analisar = async () => {
     const leitura = $("#leitura");
     try {
@@ -985,7 +1143,8 @@ function renderOficina() {
         "Adaptação • " + (j.adaptacao.join(" ") || "revisar antes de usar")].join("\n");
     } catch (erro) { leitura.textContent = erro.message; }
   };
-  $("#analisar").onclick = analisar;
+  $("#analisar").onclick = e => acaoCritica(e.currentTarget, "oficina-analisar",
+    "Analisando…", analisar);
   $("#amostra").onchange = async e => {
     const arquivo = e.target.files[0], saida = $("#visual");
     if (!arquivo) return;
@@ -1003,16 +1162,13 @@ function renderOficina() {
     form.elements.referencias.value = notas;
     await analisar();
   };
-  form.onsubmit = async e => {
-    e.preventDefault();
-    $("button", form).disabled = true;
+  protegerFormulario(form, "oficina-plano", "Criando 3 rascunhos…", async () => {
     try {
       await api("/api/oficina/plano", { ...Object.fromEntries(new FormData(form)), kit: lerKit() });
       await recarregarEstado();
       $("#retorno").textContent = "Três rascunhos na fila manual.";
     } catch (erro) { $("#retorno").textContent = erro.message; }
-    finally { $("button", form).disabled = false; }
-  };
+  });
   configurarTrecho($("video", painel));
 }
 
