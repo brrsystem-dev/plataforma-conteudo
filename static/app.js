@@ -401,8 +401,13 @@ function renderCalendario() {
     $$(".form-cal").forEach(form => protegerFormulario(form,
       `form-cal-${form.dataset.cal}`, "Salvando planejamento…", async e => {
       try {
-        const j = await api("/api/calendario/atualizar",
-          { id: form.dataset.cal, ...Object.fromEntries(new FormData(form)) });
+        const dados = Object.fromEntries(new FormData(form));
+        // Estados derivados são somente leitura, inclusive ao reprogramar.
+        if (["aprovado","exportado","publicado"].includes(dados.status_calendario) &&
+            dados.status_calendario === itens.find(x => x.id === form.dataset.cal)?.status_calendario) {
+          delete dados.status_calendario;
+        }
+        const j = await api("/api/calendario/atualizar", { id: form.dataset.cal, ...dados });
         D.estado = j.estado; await recarregarEstado(); abrirAba("calendario");
       } catch (err) { mostrarErro(err.message); }
     }));

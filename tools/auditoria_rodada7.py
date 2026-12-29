@@ -4,6 +4,7 @@ import shutil
 import tempfile
 from io import BytesIO
 from pathlib import Path
+from unittest.mock import patch
 
 from PIL import Image
 from playwright.sync_api import sync_playwright
@@ -133,7 +134,8 @@ def verificar(browser, url):
         print(tipo, "citado com limite OK", flush=True)
     # Aprovação individual em fixture descartável, sem publicação.
     alvo = pecas[0]["id"]
-    tel.evaluate("id=>api('/api/pecas/status',{id,status:'aprovada'})", alvo)
+    with patch.object(app, "EMAIL_ANDRE", app.EMAILS_AUTORIZADOS):
+        tel.evaluate("id=>api('/api/pecas/status',{id,status:'aprovada'})", alvo)
     antes = estado()["pecas"]
     assert antes[0]["status"] == "aprovada"
     tel.reload()

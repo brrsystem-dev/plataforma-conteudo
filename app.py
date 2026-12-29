@@ -29,7 +29,8 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Lock
+from concurrent.futures import Future
+from threading import Lock, Thread
 from urllib.parse import parse_qs, urlencode, urlparse
 
 import oficina
@@ -52,6 +53,8 @@ GOOGLE_CLIENT_ID = env_limpa("GOOGLE_CLIENT_ID")
 GOOGLE_CLIENT_SECRET = env_limpa("GOOGLE_CLIENT_SECRET")
 GOOGLE_REDIRECT_URI = env_limpa("GOOGLE_REDIRECT_URI")
 EMAILS_AUTORIZADOS = env_limpa("EMAILS_AUTORIZADOS")
+# Identifica o titular, sem conceder login ou aprovação por si só.
+EMAIL_ANDRE = env_limpa("EMAIL_ANDRE").lower()
 SESSAO_SEGUNDOS = 12 * 3600
 OAUTH_SEGUNDOS = 600
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -76,6 +79,10 @@ MIGRACOES = [
     (2, "auditoria e versao de schema"),
     (3, "ativos privados com miniatura webp e metadados"),
 ]
+PG_CONNECT_S = 2
+PG_SQL_MS = 1500
+HEALTH_WAIT_S = 0.25
+
 MAX_ATIVOS = 95
 MAX_MINIATURA_BYTES = 120_000
 MAX_MINIATURAS_TOTAL_BYTES = 12_000_000
@@ -146,7 +153,7 @@ class Banco:
             except ImportError as exc:
                 raise BancoIndisponivel("Driver Postgres indisponível.") from exc
             try:
-                return psycopg.connect(self.url, connect_timeout=5)
+                return psycopg.connect(self.url, connect_timeout=PG_CONNECT_S)
             except Exception as exc:
                 raise BancoIndisponivel("Postgres indisponível.") from exc
         conn = sqlite3.connect(self.caminho)
@@ -160,6 +167,8 @@ class Banco:
     def _init(self):
         try:
             with self._conn() as c:
+                if self.url:
+                    c.execute(f"SET LOCAL statement_timeout = {PG_SQL_MS}")
                 c.execute("CREATE TABLE IF NOT EXISTS estado (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)")
                 c.execute("CREATE TABLE IF NOT EXISTS schema_migrations (versao INTEGER PRIMARY KEY, descricao TEXT NOT NULL, aplicada_em TEXT NOT NULL)")
                 c.execute("CREATE TABLE IF NOT EXISTS audit_logs (id INTEGER PRIMARY KEY, evento TEXT NOT NULL, ator TEXT NOT NULL, detalhe TEXT NOT NULL, criado_em TEXT NOT NULL)" if not self.url else "CREATE TABLE IF NOT EXISTS audit_logs (id BIGSERIAL PRIMARY KEY, evento TEXT NOT NULL, ator TEXT NOT NULL, detalhe TEXT NOT NULL, criado_em TEXT NOT NULL)")
@@ -178,6 +187,8 @@ class Banco:
     def saude(self):
         try:
             with self._conn() as c:
+                if self.url:
+                    c.execute(f"SET LOCAL statement_timeout = {PG_SQL_MS}")
                 c.execute("SELECT 1")
                 cur = c.execute("SELECT MAX(versao) FROM schema_migrations")
                 versao = cur.fetchone()[0]
@@ -415,6 +426,8 @@ def normalizar_estado(estado):
             peca["teste"] = True
             peca["origem"] = (str(peca["origem"]) + " · legado sem autoria de aprovação")[:120]
         peca["exportavel"] = peca["status"] == "aprovada" and bool(peca.get("aprovado_por")) and bool(peca.get("aprovacao_hash"))
+        if _vinculada(peca) and not _aprovacao_do_item(peca):
+            peca["exportavel"] = False
         pecas.append(peca)
     estado["pecas"] = pecas
     estado["conversas"] = [normalizar_conversa(c)
@@ -766,6 +779,7 @@ _ETAPA_LEGADO = {"visita": "visita_agendada", "pos-venda": "pos_venda"}
 STATUS_CALENDARIO = ["planejado", "rascunho", "producao", "revisao",
                      "bloqueado", "aguardando_aprovacao", "aprovado",
                      "exportado", "publicado"]
+STATUS_DERIVADOS = ("aprovado", "exportado", "publicado")
 AMOSTRA_MINIMA = 10
 _CAMPOS_PROIBIDOS_CRM = {"cpf", "rg", "cnpj", "documento", "documentos",
                          "conta", "conta_bancaria", "banco", "senha", "cartao",
@@ -932,6 +946,28 @@ def _data_iso(bruta):
     return f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else texto
 
 
+def _titular(email):
+    return bool(EMAIL_ANDRE and email == EMAIL_ANDRE and email in emails_autorizados())
+
+
+def _vinculada(peca):
+    return bool(peca.get("calendario_id") or peca.get("origem") == "calendario-90")
+
+
+def _hash_aprovacao(peca):
+    campos = ("id", "titulo", "formato", "data", "cta", "ativo", "legenda", "direcao",
+              "versao", "paginas", "roteiro", "arte", "copy", "pos_post", "ativos_vinculados")
+    if _vinculada(peca):
+        campos += ("calendario_id", "aprovado_por", "aprovado_em")
+    canonico = json.dumps({k: peca.get(k, "") for k in campos}, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(canonico.encode()).hexdigest()
+
+
+def _aprovacao_do_item(peca):
+    return (bool(peca.get("calendario_id")) and _titular(peca.get("aprovado_por")) and bool(peca.get("aprovado_em"))
+            and peca.get("aprovacao_hash") == _hash_aprovacao(peca))
+
+
 def calendario_itens(estado, base=None):
     """Esteira de 90 dias + estado salvo. Planejamento nunca vira aprovação."""
     base = base if base is not None else carregar_base()
@@ -942,27 +978,25 @@ def calendario_itens(estado, base=None):
         salvo = salvos.get(bruto.get("ID")) or {}
         peca = next((p for p in pecas
                      if p.get("calendario_id") == bruto.get("ID")
-                     or (p.get("origem") == "calendario-90"
+                     or (not p.get("calendario_id") and p.get("origem") == "calendario-90"
                          and p.get("titulo") == bruto.get("Gancho"))), None)
         status = salvo.get("status_calendario")
-        if status not in STATUS_CALENDARIO:
+        if status not in STATUS_CALENDARIO or status in STATUS_DERIVADOS:
             status = "rascunho" if peca else "planejado"
         pendencias = list(salvo.get("pendencias") or [])
         if not peca:
             pendencias.append("Ainda não virou peça no estúdio.")
         elif (peca.get("compliance") or {}).get("bloqueios"):
             pendencias.append("Compliance bloqueou a peça vinculada.")
-            if status not in ("aprovado", "exportado", "publicado"):
-                status = "bloqueado"
+            status = "bloqueado"
         cta = _txt(bruto.get("CTA"), 60)
         if not re.fullmatch(r"[A-Z0-9]{2,20}", cta.split()[0].strip(".,") if cta else ""):
             pendencias.append("CTA sem palavra-chave única de conversa.")
-        if peca and peca.get("status") == "publicada":
-            status = "publicado"
-        elif peca and peca.get("exportado_em"):
-            status = "exportado"
-        elif peca and peca.get("status") == "aprovada" and peca.get("aprovado_por"):
-            status = "aprovado"
+        if peca and status != "bloqueado" and _aprovacao_do_item(peca):
+            if peca["status"] == "publicada":
+                status = "publicado"
+            elif peca["status"] == "aprovada":
+                status = "exportado" if peca.get("exportado_em") else "aprovado"
         itens.append({
             "id": bruto.get("ID"), "data_original": _data_iso(bruto.get("Data")),
             "data_planejada": _txt(salvo.get("data_planejada"), 10)
@@ -1322,9 +1356,17 @@ def registrar_falha_login(ip):
 # ----------------------------------------------------------------------- HTTP
 BANCO = None  # inicializado em main(); testes injetam o próprio
 BANCO_ERRO = ""
+_init_banco = Lock()
 
 
 def banco():
+    if BANCO is not None:
+        return BANCO
+    with _init_banco:
+        return _iniciar_banco()
+
+
+def _iniciar_banco():
     global BANCO, BANCO_ERRO
     if BANCO is None:
         try:
@@ -1351,6 +1393,37 @@ def status_persistencia():
                 "schema_versao": saude.get("schema_versao")}
     return {"ok": True, "persistencia": saude["persistencia"], "infraestrutura_pendente": False,
             "aviso": "", "schema_versao": saude["schema_versao"]}
+
+
+# Uma sonda por vez. Mesmo que DNS ou o driver excedam o prazo, o HTTP
+# não espera indefinidamente nem empilha novas threads de conexão.
+_sonda_lock = Lock()
+_sonda = None
+
+
+def _verificar(resultado):
+    try:
+        resultado.set_result(status_persistencia())
+    except Exception:
+        resultado.set_result(None)
+
+
+def iniciar_sonda():
+    global _sonda
+    with _sonda_lock:
+        if _sonda is None or _sonda.done():
+            _sonda = Future()
+            Thread(target=_verificar, args=(_sonda,), daemon=True).start()
+        return _sonda
+
+
+def saude_http():
+    try:
+        st = iniciar_sonda().result(timeout=HEALTH_WAIT_S)
+    except TimeoutError:
+        st = None
+    return st or {"ok": False, "persistencia": "indisponivel",
+                  "infraestrutura_pendente": True, "schema_versao": None}
 
 
 class App(BaseHTTPRequestHandler):
@@ -1414,7 +1487,7 @@ class App(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/healthz":
-            st = status_persistencia()
+            st = saude_http()
             return self.reply({"ok": st["ok"], "producao": PRODUCAO,
                                "persistencia": st["persistencia"],
                                "infraestrutura_pendente": st["infraestrutura_pendente"],
@@ -1575,6 +1648,8 @@ class App(BaseHTTPRequestHandler):
         if not hmac.compare_digest(self.headers.get("X-CSRF", ""),
                                    csrf_da_sessao(self._token())):
             return self.reply({"error": "Sessão expirada. Recarregue a página."}, 403)
+        if path in ("/api/calendario/aprovar", "/api/calendario/publicar"):
+            return self.reply({"error": "Calendário não aprovado. Só há aprovação individual de peças."}, 403)
         if path == "/api/logout":
             cookie = "sessao=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0" + ("; Secure" if PRODUCAO else "")
             return self.reply({"ok": True}, extra={"Set-Cookie": cookie})
@@ -1846,7 +1921,7 @@ class App(BaseHTTPRequestHandler):
                           "data_fonte", "premissas", "faceless", "voz_licenciada",
                           "avatar_identificado", "calendario_id", "modo",
                           "marca_dagua", "creci_na_peca"}
-            substancial = {"titulo", "cta", "legenda", "roteiro", "paginas", "arte", "copy",
+            substancial = {"calendario_id", "titulo", "cta", "legenda", "roteiro", "paginas", "arte", "copy",
                            "ativos_vinculados", "marca_dagua", "creci_na_peca"}
             arte_nova = campos.get("arte", peca.get("arte"))
             if not isinstance(arte_nova, dict):
@@ -1870,7 +1945,7 @@ class App(BaseHTTPRequestHandler):
             if isinstance(peca.get("cta"), str):
                 peca["cta"] = peca["cta"].strip().upper()[:30]
             peca["versao"] = int(peca.get("versao", 1)) + 1
-            if mudou_substancial:
+            if mudou_substancial or _vinculada(peca):
                 peca["status"] = "rascunho"
                 peca["aprovado_por"] = ""; peca["aprovado_em"] = ""; peca["aprovacao_hash"] = ""
                 peca["exportavel"] = False
@@ -1899,6 +1974,13 @@ class App(BaseHTTPRequestHandler):
             novo = str(d.get("status", ""))
             if novo not in {"rascunho", "aprovada", "agendada", "publicada", "arquivada"}:
                 return self.reply({"error": "Status inválido."}, 400)
+            if _vinculada(peca) and novo in ("aprovada", "agendada", "publicada"):
+                if not _titular(email_da_sessao(self._token())):
+                    return self.reply({"error": "A peça vinculada exige decisão individual do André."}, 403)
+                if not peca.get("calendario_id"):
+                    return self.reply({"error": "Vincule um item específico antes de aprovar."}, 422)
+                if novo != "aprovada" and not _aprovacao_do_item(peca):
+                    return self.reply({"error": "Aprovação individual ausente ou desatualizada."}, 403)
             if novo == "aprovada":
                 if "af3" in peca["arte"]:
                     try:
@@ -1911,14 +1993,15 @@ class App(BaseHTTPRequestHandler):
                                        "bloqueios": avaliacao["bloqueios"]}, 422)
             if novo in {"agendada", "publicada"} and peca.get("status") != "aprovada":
                 return self.reply({"error": "Agendar ou registrar publicação exige peça aprovada antes."}, 422)
-            if novo == "publicada" and not d.get("publicado_manual"):
+            if novo == "publicada" and d.get("publicado_manual") is not True:
                 return self.reply({"error": "Publicação é manual pelo Andre; confirme publicado_manual."}, 422)
             peca["status"] = novo  # publicar aqui só registra; nada sai da plataforma
             if novo == "aprovada":
                 peca["aprovado_por"] = email_da_sessao(self._token())
                 peca["aprovado_em"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-                canonico = json.dumps({k: peca.get(k, "") for k in ("id", "titulo", "formato", "data", "cta", "ativo", "legenda", "direcao", "versao", "paginas", "roteiro", "arte", "copy", "pos_post", "ativos_vinculados")}, ensure_ascii=False, sort_keys=True)
-                peca["aprovacao_hash"] = hashlib.sha256(canonico.encode()).hexdigest()
+                peca["aprovacao_hash"] = _hash_aprovacao(peca)
+                if _vinculada(peca):
+                    peca["exportado_em"] = ""
                 peca["teste"] = False
             elif novo == "rascunho":
                 peca["aprovado_por"] = ""; peca["aprovado_em"] = ""; peca["aprovacao_hash"] = ""
@@ -1927,6 +2010,8 @@ class App(BaseHTTPRequestHandler):
             peca = next((p for p in estado["pecas"] if p["id"] == d.get("id")), None)
             if not peca:
                 return self.reply({"error": "Peça não encontrada."}, 404)
+            if _vinculada(peca) and not _aprovacao_do_item(peca):
+                return self.reply({"error": "Aprovação individual ausente ou desatualizada."}, 403)
             if peca.get("status") != "aprovada" or not peca.get("aprovado_por") or not peca.get("aprovacao_hash"):
                 return self.reply({"error": "Exportação bloqueada: só peça aprovada pelo Andre pode ser exportada."}, 403)
             avaliacao = avaliar_compliance(peca, estado.get("ativos", []), estado.get("oficina"))
@@ -1978,10 +2063,6 @@ class App(BaseHTTPRequestHandler):
                     email_da_sessao(self._token()))
             except ValueError as exc:
                 return self.reply({"error": str(exc)}, 400)
-        elif path == "/api/calendario/aprovar":
-            return self.reply(
-                {"error": "Calendário real não aprovado. Aprovação é peça a "
-                          "peça, pelo Andre, no estúdio."}, 403)
         elif path == "/api/calendario/atualizar":
             itens = {i["id"]: i for i in calendario_itens(estado)}
             item = itens.get(str(d.get("id", "")))
@@ -1994,8 +2075,7 @@ class App(BaseHTTPRequestHandler):
                     return self.reply({"error": "Status do calendário inválido."}, 400)
                 # Aprovado/exportado/publicado derivam da peça, nunca de clique
                 # no calendário: planejamento não é aprovação.
-                if novo_status in ("aprovado", "exportado", "publicado") \
-                        and item["status_calendario"] != novo_status:
+                if novo_status in STATUS_DERIVADOS:
                     return self.reply(
                         {"error": "Aprovado, exportado e publicado derivam da "
                                   "peça aprovada pelo Andre, não do calendário."},
@@ -2037,11 +2117,12 @@ class App(BaseHTTPRequestHandler):
 
 def main():
     validar_config()
-    st = status_persistencia()
     bind = "0.0.0.0" if PRODUCAO else "127.0.0.1"
-    print(f"Plataforma em {bind}:{PORT} producao={PRODUCAO} "
-          f"persistencia={st['persistencia']} infraestrutura_pendente={st['infraestrutura_pendente']}", flush=True)
-    ThreadingHTTPServer((bind, PORT), App).serve_forever()
+    with ThreadingHTTPServer((bind, PORT), App) as servidor:
+        print(f"Plataforma escutando em {bind}:{servidor.server_port} producao={PRODUCAO}", flush=True)
+        iniciar_sonda()
+        servidor.serve_forever()
+
 
 
 if __name__ == "__main__":
