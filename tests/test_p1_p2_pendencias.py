@@ -30,7 +30,7 @@ def png(cor=(32, 39, 34), tamanho=(900, 1100)):
 
 class TestLimitesEArte(unittest.TestCase):
     def test_limite_seguro_94_neon(self):
-        self.assertEqual(app.MAX_ATIVOS, 120)
+        self.assertEqual(app.MAX_ATIVOS, 95)
         self.assertLessEqual(
             app.MAX_ATIVOS * app.MAX_MINIATURA_BYTES,
             app.MAX_MINIATURAS_TOTAL_BYTES + app.MAX_MINIATURA_BYTES)
@@ -150,7 +150,7 @@ class TestHttpPendencias(unittest.TestCase):
         self.assertEqual(lote["sincronizados"], 2)
         self.assertEqual(len(lote["erros"]), 1)
         self.assertEqual(lote["erros"][0]["arquivo"], "invalida.png")
-        self.assertEqual(lote["limites_ativos"]["limite_ativos"], 120)
+        self.assertEqual(lote["limites_ativos"]["limite_ativos"], 95)
         self.assertLessEqual(lote["limites_ativos"]["miniaturas_bytes"],
                              app.MAX_MINIATURAS_TOTAL_BYTES)
         ativo = lote["resultados"][0]
