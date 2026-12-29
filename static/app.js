@@ -71,6 +71,7 @@ async function carregar() {
     const aviso = $("#infra-aviso");
     aviso.textContent = D.aviso_infraestrutura || "";
     aviso.classList.toggle("hidden", !D.aviso_infraestrutura);
+    iniciarLocal(D.usuario);
     renderTudo();
   } catch (err) {
     $("#carregando").classList.add("hidden");
@@ -1112,8 +1113,28 @@ function renderOficina() {
             ${p.arte?.kit ? '<label><input name="aplicar" type="checkbox"> Aplicar ajustes atuais do kit</label>' : ""}
             <button>Salvar nova versão</button>
           </form></details>` : ""}
+        <p data-horario class="meta"></p>
+        <details><summary>Preparar publicação manual</summary>
+          <form data-preparo="${esc(p.id)}"><fieldset disabled>
+            <legend>Organização neste navegador</legend>
+            <label>Legenda do post<textarea name="legenda" maxlength="2200" rows="4">${esc(p.legenda || p.copy?.legenda || "")}</textarea></label>
+            <label>Capa ${p.paginas?.length ? `<select name="capa">${p.paginas.map((pg,i)=>
+              `<option value="${i+1}">Página ${i+1} • ${esc(pg.titulo || pg.texto?.slice(0,40))}</option>`).join("")}</select>`
+              : '<input name="capa" placeholder="Nome do arquivo de capa autorizado" maxlength="180">'}</label>
+            <label>Texto alternativo<textarea name="alt" maxlength="1000"></textarea></label>
+            <label>Colaboradores opcionais<input name="colaboradores" maxlength="300" placeholder="@perfil, @perfil2"></label>
+            <label>Privacidade<select name="privacidade"><option value="">Escolha</option><option>Privado</option><option>Restrito</option><option>Público</option></select></label>
+            <label>Data e hora internas opcionais<input type="datetime-local" name="interno"></label>
+            <p>Somente organização. Não dispara ações, convites ou lembretes.</p>
+            <label><input type="checkbox" name="revisado"> Conferi texto, capa, permissões e privacidade. Esta preparação não altera a aprovação da peça.</label>
+            <button type="submit">Validar preparação</button>
+            <button type="button" data-limpar-fila>Limpar preparação</button>
+          </fieldset><output role="status"></output></form>
+        </details>
         <button data-detalhe="${esc(p.id)}">Revisar peça</button></article>`;
     }).join("") || "<p>Crie seu primeiro plano acima.</p>"}`;
+  for (const form of $$("[data-preparo]", painel))
+    ligarFila(form, fila.find(p=>p.id === form.dataset.preparo), bancoLocal);
   for (const editor of $$("[data-edicao]", painel)) {
     const p = fila.find(item => item.id === editor.dataset.edicao);
     p.paginas.forEach((pg, i) => { editor.elements["texto" + i].value = pg.texto; });
@@ -1267,4 +1288,4 @@ function configurarTrecho(video) {
   };
 }
 
-carregar();
+document.addEventListener("DOMContentLoaded", carregar);

@@ -39,7 +39,8 @@ class TestOficina(unittest.TestCase):
                                         input=entrada, text=True, timeout=5)
         inicio, lista, plano, bio, erro = map(json.loads, saida.splitlines())
         self.assertIn("tools", inicio["result"]["capabilities"])
-        self.assertEqual({t["name"] for t in lista["result"]["tools"]}, {"planejar", "revisar", "modelos"})
+        self.assertEqual({t["name"] for t in lista["result"]["tools"]}, {"planejar", "revisar", "modelos",
+                          "analisar_referencia", "listar_rascunhos", "ler_rascunho", "salvar_rascunho"})
         self.assertEqual(len(json.loads(plano["result"]["content"][0]["text"])), 3)
         self.assertIn("Paulo", bio["result"]["content"][0]["text"])
         self.assertEqual(erro["error"]["code"], -32602)

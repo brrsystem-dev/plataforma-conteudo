@@ -146,14 +146,26 @@ function desenharVideo(ctx,video,op) {
 
 if (typeof module !== "undefined") module.exports = {importarPerfil,resumoPerfil,silencios,salto,
   legendaEm,validarLegendas,formatosLocais,desenharVideo};
-if (typeof document !== "undefined") iniciarLocal();
+let bancoLocal;
 
-function iniciarLocal() {
+async function iniciarLocal(usuario) {
+  bancoLocal = (async () => {
+    if (!usuario) throw Error();
+    const id = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(usuario));
+    return abrirDados(Array.from(new Uint8Array(id)).join("-"));
+  })();
   const painel = document.querySelector('[data-painel="local"]');
   painel.innerHTML = `
     <p class="eyebrow">Somente neste navegador</p>
     <h2>Montagem de vídeo</h2>
-    <p>Use arquivos autorizados. Nada sai do aparelho. Baixe o resultado antes de recarregar a página.</p>
+    <details class="card" id="armazenamento"><summary>Dados locais • exportar, importar ou limpar</summary>
+      <p>O navegador guarda o último projeto, inclusive vídeo, e os campos reconhecidos do perfil neste dispositivo. Use apenas um aparelho pessoal e uma aba. A cópia .andre contém os dados sem criptografia. Guarde-a em local privado.</p>
+      <button id="backup-local">Exportar projeto e perfil</button>
+      <label>Restaurar arquivo próprio<input id="restaurar-local" type="file" accept=".andre"></label>
+      <button id="limpar-local">Limpar projeto e perfil</button>
+      <p>A fila tem controles separados na Oficina. Nenhuma dessas ações altera o servidor.</p>
+    </details>
+    <p id="salvo-local" role="status">Abrindo armazenamento local…</p>
     <div class="grade-2">
       <article class="card">
         <canvas id="quadro" width="540" height="960" aria-label="Prévia vertical do vídeo"></canvas>
@@ -178,6 +190,9 @@ function iniciarLocal() {
           <label>Estilo<select id="tipo-legenda"><option value="forte">Branco forte</option><option value="ouro">Dourado</option><option value="leve">Branco leve</option></select></label>
           <label>Faixa<select id="faixa"><option value="base">Abaixo</option><option value="topo">Acima</option></select></label>
         </div>
+        <label>Importar SRT ou WebVTT • até 500 falas de 66 caracteres<input id="arquivo-legendas" type="file" accept=".srt,.vtt" disabled></label>
+        <button id="transcrever" disabled>Transcrever áudio local em português</button>
+        <p id="fala-status" role="status">Consulte o suporte local ou importe SRT/VTT.</p>
         <div id="legendas"></div><button id="adicionar" disabled>Adicionar no tempo atual</button>
         <h3>Exportar cópia</h3>
         <p>540 × 960 em tempo real. Mantenha a aba visível. Revise os trechos antes de usar.</p>
@@ -193,33 +208,98 @@ function iniciarLocal() {
       <p id="perfil-status" role="status"></p><div id="analise"></div>
     </article>`;
   const el = id => document.getElementById(id);
-  iniciarPerfil(el);
-  iniciarVideo(el);
+  const status = el("salvo-local");
+  const controles = ["edicao","perfil-arquivo","backup-local","restaurar-local","limpar-local"];
+  const bloquear = v => controles.forEach(id => {el(id).disabled = v;});
+  bloquear(true);
+  let db, gravacao = 0, cadeia = Promise.resolve(), bloqueado = false;
+  async function salvar(campos) {
+    if (!db) return;
+    const vez = ++gravacao;
+    status.textContent = "Salvando no aparelho…";
+    // Não vincular edições novas ao vídeo anterior se a primeira gravação falhar.
+    cadeia = cadeia.then(async () => {
+      if (bloqueado && !campos.video) return;
+      try {
+        await db.salvar(campos);
+        bloqueado = false;
+        if (vez === gravacao) status.textContent = "Salvo neste navegador.";
+      } catch {
+        bloqueado = true;
+      }
+    });
+    await cadeia;
+    if (bloqueado) status.textContent = "Salvamento suspenso. Confira o espaço e exporte uma cópia antes de sair.";
+  }
+  const perfil = iniciarPerfil(el,salvar);
+  const editor = iniciarVideo(el,salvar);
+  try {
+    db = await bancoLocal;
+    const [p,v,r] = await Promise.all(["projeto","video","perfil"].map(db.ler));
+    if (p) editor.abrir(p,v);
+    if (r) perfil.abrir(r);
+    status.textContent = p || r ? "Dados locais restaurados." : "Salvamento automático neste navegador.";
+  } catch {
+    status.textContent = "Armazenamento indisponível. Exporte antes de fechar.";
+  }
+  bloquear(false);
+  el("backup-local").onclick = () => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(empacotar(editor.projeto(),perfil.ler(),editor.video()));
+    link.download = "projeto-privado.andre";
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+  };
+  async function substituir(f) {
+    if (!db || el("edicao").disabled || el("fonte-video").disabled) {
+      status.textContent = "Confira o armazenamento ou aguarde a operação atual.";
+      return;
+    }
+    if (!confirm(f ? "Substituir projeto e perfil locais por esta cópia?" : "Apagar o projeto, vídeo e perfil deste navegador?")) return;
+    bloquear(true);
+    try {
+      const novos = f ? await desempacotar(f) : {projeto:null,video:null,perfil:null};
+      if (novos.video) await conferirMidia(novos.video);
+      await cadeia;
+      await db.salvar(novos);
+      location.reload();
+    } catch {
+      status.textContent = "Falha na operação. Confira a cópia e o espaço disponível.";
+      bloquear(false);
+    }
+  }
+  el("limpar-local").onclick = () => substituir(null);
+  el("restaurar-local").onchange = e => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (f) substituir(f);
+  };
 }
 
-function iniciarPerfil(el) {
+function iniciarPerfil(el,salvar) {
   let registros = [];
   const seletor = el("metrica"), alvo = el("analise");
   el("perfil-arquivo").onchange = async e => {
     const f = e.target.files[0];
-    registros = [];
-    alvo.replaceChildren();
-    seletor.replaceChildren();
-    el("perfil-status").textContent = "";
     if (!f) return;
     try {
       if (f.size > 3000000) throw Error("Limite local de 3 MB.");
       const texto = await f.text();
       if (el("perfil-arquivo").files[0] !== f) return;
-      registros = importarPerfil(texto, /\.json$/i.test(f.name));
+      abrir(importarPerfil(texto, /\.json$/i.test(f.name)));
+      salvar({perfil:registros});
+    } catch (erro) { el("perfil-status").textContent = erro instanceof SyntaxError ? "JSON inválido." : erro.message; }
+  };
+  function abrir(itens) {
+      registros = itens;
+      seletor.replaceChildren();
       const disponiveis = metricasLocais.filter(k => registros.some(r => k in r));
       for (const k of disponiveis) seletor.add(new Option(k,k));
       el("perfil-status").textContent = registros.length + " registros. " +
         (disponiveis.length ? "Médias por publicação com dado explícito. Ausentes não entram no cálculo." :
           "Sem métricas reconhecidas. Apenas frequências disponíveis.");
       mostrar();
-    } catch (erro) { el("perfil-status").textContent = erro instanceof SyntaxError ? "JSON inválido." : erro.message; }
-  };
+  }
   seletor.onchange = mostrar;
   function mostrar() {
     alvo.replaceChildren();
@@ -246,12 +326,13 @@ function iniciarPerfil(el) {
       alvo.append(artigo);
     }
   }
+  return {abrir,ler:()=>registros.length ? registros : null};
 }
 
-function iniciarVideo(el) {
+function iniciarVideo(el,salvar) {
   const video = el("original"), tela = el("quadro"), ctx = tela.getContext("2d");
   const aviso = el("aviso-local"), cursor = el("cursor"), formato = el("formato-local");
-  let cortes = [], audio, origem, gravador, cancelado = false, quadro;
+  let arquivo = null, cortes = [], audio, origem, gravador, cancelado = false, quadro;
   const codecs = formatosLocais(t => Boolean(window.MediaRecorder?.isTypeSupported?.(t)
     && tela.captureStream && window.AudioContext));
   for (const mime of codecs) formato.add(new Option(mime.slice(6).replace(";codecs=", " · "),mime));
@@ -272,6 +353,21 @@ function iniciarVideo(el) {
       posicao:el("faixa").value, estilo:el("tipo-legenda").value, zoom:Number(el("zoom").value)};
   }
 
+  function projeto() { return {...dados(),cortes}; }
+  function guardar() { salvar({projeto:projeto()}); }
+  function abrir(p,v) {
+    arquivo = v;
+    if (v) video.src = URL.createObjectURL(v);
+    cortes = p.cortes;
+    listarCortes();
+    el("zoom").value = p.zoom;
+    el("escala").textContent = p.zoom+"×";
+    el("titulo-video").value = p.titulo;
+    el("parte-video").value = p.numero;
+    el("faixa").value = p.posicao;
+    el("tipo-legenda").value = p.estilo;
+    p.legendas.forEach(l=>adicionar(l));
+  }
   function pintar() {
     if (video.readyState < 2 || !video.videoWidth) return;
     const t = video.currentTime;
@@ -299,12 +395,14 @@ function iniciarVideo(el) {
   video.onpause = () => { el("tocar").textContent = "Reproduzir"; pintar(); };
   video.onloadeddata = pintar;
   cursor.oninput = () => { video.currentTime = Number(cursor.value); };
-  el("edicao").oninput = () => {
+  el("edicao").oninput = e => {
+    if (e.target.type === "file") return;
+    guardar();
     el("escala").textContent = el("zoom").value + "×";
     pintar();
   };
   function habilitar(pronto) {
-    for (const id of ["cursor","tocar","adicionar","detectar"]) el(id).disabled = !pronto;
+    for (const id of ["cursor","tocar","adicionar","detectar","arquivo-legendas","transcrever"]) el(id).disabled = !pronto;
     el("gravar").disabled = !pronto || !codecs.length;
   }
   el("fonte-video").onchange = e => {
@@ -320,7 +418,10 @@ function iniciarVideo(el) {
     el("legendas").replaceChildren();
     el("pausas").replaceChildren();
     aviso.textContent = "";
+    arquivo = f;
+    falaStatus.textContent = "Use transcrição local em blocos de até 4 s, SRT/VTT ou digitação.";
     video.src = URL.createObjectURL(f);
+    salvar({projeto:projeto(),video:f});
   };
   video.onloadedmetadata = () => {
     if (!Number.isFinite(video.duration) || !video.videoWidth || !video.duration) {
@@ -355,7 +456,7 @@ function iniciarVideo(el) {
         const b = document.createElement("button");
         b.textContent = nome;
         b.disabled = c.estado === estado;
-        b.onclick = () => { c.estado = estado; listarCortes(); };
+        b.onclick = () => { c.estado = estado; listarCortes(); guardar(); };
         linha.append(b);
       }
       alvo.append(linha);
@@ -363,7 +464,7 @@ function iniciarVideo(el) {
   }
 
   el("detectar").onclick = async () => {
-    const f = el("fonte-video").files[0];
+    const f = arquivo;
     if (!f) return;
     if (f.size > 100000000 || video.duration > 300) {
       aviso.textContent = "Análise de áudio limitada a 5 minutos e 100 MB para proteger a memória local.";
@@ -380,6 +481,7 @@ function iniciarVideo(el) {
       cortes = silencios(buf);
       for (const c of cortes) c.estado = anteriores.find(x => x.a === c.a && x.b === c.b)?.estado || "sugerido";
       listarCortes();
+      guardar();
       aviso.textContent = cortes.length + " pausa(s) detectada(s). Apenas cortes aceitos são aplicados.";
     } catch {
       aviso.textContent = "Áudio ausente ou incompatível com a análise deste navegador.";
@@ -389,17 +491,54 @@ function iniciarVideo(el) {
     }
   };
 
-  el("adicionar").onclick = () => {
+  function adicionar(l) {
     const bloco = document.createElement("div");
-    bloco.innerHTML = `<div class="form-grade"><label>De (s)<input class="de" type="number" min="0" step=".01"></label>
-      <label>Até (s)<input class="ate" type="number" min="0" step=".01"></label></div>
+    bloco.innerHTML = `<div class="form-grade"><label>De (s)<input class="de" type="number" min="0" step=".001"></label>
+      <label>Até (s)<input class="ate" type="number" min="0" step=".001"></label></div>
       <label>Legenda PT<input class="fala" lang="pt-BR" maxlength="66"></label>
       <button>Remover legenda</button>`;
-    bloco.querySelector(".de").value = Math.floor(video.currentTime*100)/100;
-    bloco.querySelector(".ate").value = Math.floor(Math.min(video.duration,video.currentTime+3)*100)/100;
-    bloco.querySelector("button").onclick = () => { bloco.remove(); pintar(); };
+    bloco.querySelector(".de").value = l ? l.a ?? "" : Math.floor(video.currentTime*100)/100;
+    bloco.querySelector(".ate").value = l ? l.b ?? "" : Math.floor(Math.min(video.duration,video.currentTime+3)*100)/100;
+    bloco.querySelector(".fala").value = l?.texto || "";
+    bloco.querySelector("button").onclick = () => { bloco.remove(); pintar(); guardar(); };
     el("legendas").append(bloco);
-    bloco.querySelector(".fala").focus();
+    if (!l) { bloco.querySelector(".fala").focus(); guardar(); }
+  }
+  el("adicionar").onclick = () => {
+    if (el("legendas").childElementCount < 500) adicionar();
+    else aviso.textContent = "Limite de 500 legendas.";
+  };
+  const falaStatus = el("fala-status");
+  function substituirLegendas(itens) {
+    if (el("legendas").childElementCount && !confirm("Substituir legendas atuais?")) return;
+    el("legendas").replaceChildren();
+    itens.forEach(adicionar);
+    pintar();
+    guardar();
+    falaStatus.textContent = itens.length + " legenda(s) carregada(s). Revise os tempos e o texto.";
+  }
+  el("arquivo-legendas").onchange = async e => {
+    const f = e.target.files[0], original = arquivo;
+    e.target.value = "";
+    if (!f) return;
+    try {
+      if (f.size > 1000000) throw Error("Limite de 1 MB para legendas.");
+      const texto = await f.text();
+      if (arquivo === original) substituirLegendas(lerLegendas(texto,video.duration));
+    } catch (erro) { falaStatus.textContent = erro.message; }
+  };
+  el("transcrever").onclick = async () => {
+    video.pause();
+    el("edicao").disabled = true;
+    falaStatus.textContent = "Verificando reconhecimento local pt-BR…";
+    try {
+      const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const itens = await transcreverLocal(R,arquivo,video.duration,
+        t => { falaStatus.textContent = "Transcrevendo a partir de " + t + " s…"; });
+      substituirLegendas(itens);
+    } catch {
+      falaStatus.textContent = "Transcrição local pt-BR indisponível ou sem resultado. Use SRT/VTT ou digite as legendas.";
+    } finally { el("edicao").disabled = false; }
   };
 
   function cancelar() {
@@ -486,4 +625,5 @@ function iniciarVideo(el) {
       el("parar").disabled = true;
     }
   };
+  return {abrir,projeto,video:()=>arquivo};
 }

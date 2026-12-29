@@ -1342,6 +1342,7 @@ class App(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Permissions-Policy", "microphone=()")
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
                          "media-src 'self' blob:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
@@ -1371,6 +1372,7 @@ class App(BaseHTTPRequestHandler):
         self.send_header("Location", destino)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Permissions-Policy", "microphone=()")
         for cookie in cookies:
             self.send_header("Set-Cookie", cookie)
         self.send_header("Content-Length", "0")
@@ -1423,6 +1425,7 @@ class App(BaseHTTPRequestHandler):
             _tentativas.pop(ip, None)
             return self._redirect("/", [limpar, self._cookie_sessao(email)])
         arquivos = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+                    "/projeto.js": ("projeto.js", "text/javascript"),
                     "/local.js": ("local.js", "text/javascript"),
                     "/style.css": ("style.css", "text/css")}
         if path in arquivos:

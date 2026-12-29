@@ -251,3 +251,8 @@ button.ocupado::after{content:"";display:inline-block;width:.72em;height:.72em;
 @media(min-width:1024px){
   [data-painel=local] .grade-2>article{position:sticky;top:6rem}
 }
+[data-preparo] fieldset{min-width:0;border:1px solid var(--linha);padding:.8rem;border-radius:10px}
+[data-preparo] label,[data-preparo] button,#armazenamento button{margin:.4rem 0}
+[data-preparo] input[type=checkbox]{width:auto}
+[data-preparo] output,#salvo-local{display:block;padding:.65rem;background:var(--salvia);border-radius:10px}
+#armazenamento summary{cursor:pointer;font-weight:700}

@@ -9,7 +9,7 @@ Base `6a1a32e` da main. Branch `engenharia/andre-r4-local`. Alterações aditiva
 3. Pare o vídeo no ponto desejado, adicione uma legenda e ajuste o texto (até 66 caracteres), início e fim em segundos do original. Não sobreponha intervalos. Confira as faixas no alto e na base. O zoom central de 1 a 2 vezes recorta apenas a imagem. O vídeo ocupa no máximo a região vertical de 150 a 770 px, separada do título, número, legendas e assinatura a 923 px. Não há detector de rosto nem inserção de CRECI. Verifique manualmente o conteúdo já presente no original.
 4. **Exportar vídeo** gera uma cópia local vertical de 540 × 960 em tempo real. A aba precisa ficar ativa. A montagem usa Canvas, Web Audio e MediaRecorder. Não faz upload nem publicação. A lista depende do suporte declarado pelo navegador. Se a captura falhar ou a assinatura do contêiner não corresponder, não há download simulado. Os cortes dependem do relógio de reprodução e podem variar alguns quadros. Confira a cópia em outro reprodutor antes de usar. MP4 com VP9/Opus tem compatibilidade menor que H.264/AAC.
 
-![Prévia de teste em 390 px com vídeo sintético e legenda na faixa superior](../evidencias/video-r4-mobile.png)
+[Prévia de teste em 390 px com vídeo sintético e legenda na faixa superior](https://github.com/brrsystem-dev/plataforma-conteudo/blob/28fa44634cb4746aa11b1372af9647c696aba06d/evidencias/video-r4-mobile.png)
 
 ## Arquivos de perfil autorizados
 
