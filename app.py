@@ -4,23 +4,30 @@ Stack: Python (biblioteca padrão) + SQLite local ou Postgres via DATABASE_URL.
 Nada publica, nada envia, nada gasta. Publicação só manual, com aprovação do Andre.
 
 Segurança:
-- Em produção (PUBLIC_HOST definido ou AMBIENTE=producao), PLATAFORMA_SENHA e
-  PLATAFORMA_SEGREDO são obrigatórias: o servidor não sobe sem elas.
-- Sessão por cookie HttpOnly, SameSite=Strict, Secure em produção, assinada
-  com HMAC e validade de 12 horas. CSRF por token em header nas escritas.
-- Nenhum segredo no código. Senha comparada com hmac.compare_digest.
+- Login somente Google OAuth, com e-mail verificado e presente em
+  EMAILS_AUTORIZADOS. Não existe senha própria da plataforma.
+- Em produção, segredo forte, credenciais Google, redirect HTTPS exato e
+  lista de e-mails são obrigatórios: o servidor não sobe sem eles.
+- State e nonce validados; code trocado no endpoint Google e identidade
+  conferida no userinfo via TLS. Sessão HttpOnly, SameSite=Strict, Secure em
+  produção, HMAC e validade de 12 horas. CSRF nas escritas.
+- Nenhum segredo no código ou em log.
 """
 import hashlib
 import hmac
 import json
 import os
 import re
+import base64
 import secrets
 import sqlite3
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 BASE = Path(__file__).parent
 STATIC = BASE / "static"
@@ -28,10 +35,17 @@ DATA_FILE = BASE / "data" / "agencia360.json"
 PORT = int(os.getenv("PORT", "8050"))
 PUBLIC_HOST = os.getenv("PUBLIC_HOST", "")
 PRODUCAO = bool(PUBLIC_HOST) or os.getenv("AMBIENTE", "") == "producao"
-SENHA = os.getenv("PLATAFORMA_SENHA", "")
 SEGREDO = os.getenv("PLATAFORMA_SEGREDO", "")
 DATABASE_URL = os.getenv("DATABASE_URL", "")
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
+GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "")
+EMAILS_AUTORIZADOS = os.getenv("EMAILS_AUTORIZADOS", "")
 SESSAO_SEGUNDOS = 12 * 3600
+OAUTH_SEGUNDOS = 600
+GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 
 CONFLITOS = [
     "Posicionamento vigente: São Paulo inteira. Zona Sul só como campanha ou série, nunca fachada.",
@@ -100,11 +114,29 @@ def carregar_base():
 
 
 # ------------------------------------------------------------------- segurança
+def emails_autorizados():
+    return {e.strip().lower() for e in re.split(r"[,;\s]+", EMAILS_AUTORIZADOS) if e.strip()}
+
+
 def validar_config():
-    if PRODUCAO and not SENHA:
-        raise SystemExit("Produção sem PLATAFORMA_SENHA: defina a variável no Render antes do deploy.")
-    if PRODUCAO and len(SEGREDO) < 32:
-        raise SystemExit("Produção sem PLATAFORMA_SEGREDO forte (mínimo 32 caracteres).")
+    if not PRODUCAO:
+        return
+    faltando = []
+    if len(SEGREDO) < 32:
+        faltando.append("PLATAFORMA_SEGREDO forte (mínimo 32 caracteres)")
+    if not GOOGLE_CLIENT_ID:
+        faltando.append("GOOGLE_CLIENT_ID")
+    if not GOOGLE_CLIENT_SECRET:
+        faltando.append("GOOGLE_CLIENT_SECRET")
+    redirect = urlparse(GOOGLE_REDIRECT_URI)
+    if (redirect.scheme != "https" or redirect.path != "/auth/google/callback"
+            or redirect.query or redirect.fragment
+            or (PUBLIC_HOST and redirect.netloc != PUBLIC_HOST)):
+        faltando.append("GOOGLE_REDIRECT_URI HTTPS exato terminando em /auth/google/callback")
+    if not emails_autorizados():
+        faltando.append("EMAILS_AUTORIZADOS não vazia")
+    if faltando:
+        raise SystemExit("Produção sem configuração obrigatória: " + ", ".join(faltando) + ".")
 
 
 def _assinar(payload):
@@ -112,23 +144,120 @@ def _assinar(payload):
     return hmac.new(chave, payload.encode(), hashlib.sha256).hexdigest()
 
 
-def criar_sessao():
-    exp = str(int(time.time()) + SESSAO_SEGUNDOS)
-    return f"{exp}.{_assinar(exp)}"
+def _b64e(texto):
+    return base64.urlsafe_b64encode(texto.encode()).decode().rstrip("=")
+
+
+def _b64d(texto):
+    return base64.urlsafe_b64decode(texto + "=" * (-len(texto) % 4)).decode()
+
+
+def criar_sessao(email):
+    payload = f"{int(time.time()) + SESSAO_SEGUNDOS}.{_b64e(email.strip().lower())}"
+    return f"{payload}.{_assinar(payload)}"
+
+
+def email_da_sessao(token):
+    try:
+        exp, email_b64, assinatura = token.split(".", 2)
+        payload = f"{exp}.{email_b64}"
+        if int(exp) <= time.time() or not hmac.compare_digest(assinatura, _assinar(payload)):
+            return ""
+        email = _b64d(email_b64).strip().lower()
+        return email if email in emails_autorizados() else ""
+    except (ValueError, AttributeError, UnicodeDecodeError):
+        return ""
 
 
 def sessao_valida(token):
-    if not SENHA:
-        return not PRODUCAO  # dev local aberto; produção nunca chega aqui sem senha
-    try:
-        exp, assinatura = token.split(".", 1)
-        return int(exp) > time.time() and hmac.compare_digest(assinatura, _assinar(exp))
-    except (ValueError, AttributeError):
-        return False
+    return bool(email_da_sessao(token))
 
 
 def csrf_da_sessao(token):
     return _assinar("csrf:" + token)[:32]
+
+
+def criar_estado_oauth():
+    state, nonce = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+    payload = f"{int(time.time()) + OAUTH_SEGUNDOS}.{_b64e(state)}.{_b64e(nonce)}"
+    return state, nonce, f"{payload}.{_assinar(payload)}"
+
+
+def validar_estado_oauth(cookie, state):
+    try:
+        exp, state_b64, nonce_b64, assinatura = cookie.split(".", 3)
+        payload = f"{exp}.{state_b64}.{nonce_b64}"
+        if int(exp) <= time.time() or not hmac.compare_digest(assinatura, _assinar(payload)):
+            return ""
+        if not hmac.compare_digest(_b64d(state_b64), state or ""):
+            return ""
+        return _b64d(nonce_b64)
+    except (ValueError, AttributeError, UnicodeDecodeError):
+        return ""
+
+
+def url_login_google(state, nonce):
+    return GOOGLE_AUTH_URL + "?" + urlencode({
+        "client_id": GOOGLE_CLIENT_ID, "redirect_uri": GOOGLE_REDIRECT_URI,
+        "response_type": "code", "scope": "openid email", "state": state,
+        "nonce": nonce, "prompt": "select_account"})
+
+
+def _post_json(url, dados):
+    req = urllib.request.Request(url, data=urlencode(dados).encode(), method="POST",
+                                 headers={"Content-Type": "application/x-www-form-urlencoded",
+                                          "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return json.loads(resp.read().decode())
+
+
+def _get_json(url, access_token):
+    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + access_token,
+                                                "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        return json.loads(resp.read().decode())
+
+
+def trocar_codigo(code):
+    return _post_json(GOOGLE_TOKEN_URL, {
+        "code": code, "client_id": GOOGLE_CLIENT_ID,
+        "client_secret": GOOGLE_CLIENT_SECRET, "redirect_uri": GOOGLE_REDIRECT_URI,
+        "grant_type": "authorization_code"})
+
+
+def buscar_userinfo(access_token):
+    return _get_json(GOOGLE_USERINFO_URL, access_token)
+
+
+def validar_identidade_google(token_resposta, nonce_esperado):
+    """Userinfo autenticado por access token é a fonte da identidade.
+
+    O id_token, quando presente, ainda precisa ter iss/aud/exp/nonce corretos;
+    não confiamos em claims dele para autorizar, evitando aceitar assinatura
+    não verificada. A autorização usa email/email_verified do userinfo Google.
+    """
+    access = token_resposta.get("access_token", "")
+    if not access or token_resposta.get("token_type", "Bearer").lower() != "bearer":
+        raise ValueError("Token Google inválido.")
+    id_token = token_resposta.get("id_token", "")
+    if id_token:
+        partes = id_token.split(".")
+        if len(partes) != 3:
+            raise ValueError("ID token inválido.")
+        claims = json.loads(_b64d(partes[1]))
+        if (claims.get("iss") not in {"https://accounts.google.com", "accounts.google.com"}
+                or claims.get("aud") != GOOGLE_CLIENT_ID
+                or int(claims.get("exp", 0)) <= time.time()
+                or not hmac.compare_digest(str(claims.get("nonce", "")), nonce_esperado)):
+            raise ValueError("ID token inválido.")
+    info = buscar_userinfo(access)
+    email = str(info.get("email", "")).strip().lower()
+    verificado = info.get("email_verified") is True or str(info.get("email_verified")).lower() == "true"
+    if not verificado:
+        raise PermissionError("E-mail Google não verificado.")
+    if email not in emails_autorizados():
+        raise PermissionError("Este Gmail não está autorizado.")
+    return email
 
 
 _tentativas = {}
@@ -138,6 +267,10 @@ def login_bloqueado(ip):
     agora = time.time()
     _tentativas[ip] = [t for t in _tentativas.get(ip, []) if agora - t < 600]
     return len(_tentativas[ip]) >= 10
+
+
+def registrar_falha_login(ip):
+    _tentativas.setdefault(ip, []).append(time.time())
 
 
 # ----------------------------------------------------------------------- HTTP
@@ -177,12 +310,30 @@ class App(BaseHTTPRequestHandler):
             return host == PUBLIC_HOST
         return host in {"localhost", "127.0.0.1", PUBLIC_HOST}
 
+    def _cookie(self, nome):
+        m = re.search(rf"(?:^|;\s*){re.escape(nome)}=([^;]+)", self.headers.get("Cookie", ""))
+        return urllib.parse.unquote(m.group(1)) if m else ""
+
     def _token(self):
-        m = re.search(r"sessao=([^;]+)", self.headers.get("Cookie", ""))
-        return m.group(1) if m else ""
+        return self._cookie("sessao")
 
     def _auth(self):
         return sessao_valida(self._token())
+
+    def _redirect(self, destino, cookies=()):
+        self.send_response(303)
+        self.send_header("Location", destino)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        for cookie in cookies:
+            self.send_header("Set-Cookie", cookie)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _cookie_sessao(self, email):
+        cookie = (f"sessao={criar_sessao(email)}; HttpOnly; SameSite=Strict; "
+                  f"Path=/; Max-Age={SESSAO_SEGUNDOS}")
+        return cookie + ("; Secure" if PRODUCAO else "")
 
     def do_GET(self):
         path = urlparse(self.path).path
@@ -191,6 +342,36 @@ class App(BaseHTTPRequestHandler):
                                "persistencia": "postgres" if DATABASE_URL else "sqlite"})
         if not self._host_ok():
             return self.reply({"error": "Host não permitido."}, 403)
+        if path == "/auth/google/login":
+            if login_bloqueado(self.client_address[0]):
+                return self._redirect("/?erro=tentativas")
+            state, nonce, cookie_estado = criar_estado_oauth()
+            cookie = (f"oauth_estado={cookie_estado}; HttpOnly; SameSite=Lax; "
+                      f"Path=/auth/google; Max-Age={OAUTH_SEGUNDOS}")
+            if PRODUCAO:
+                cookie += "; Secure"
+            return self._redirect(url_login_google(state, nonce), [cookie])
+        if path == "/auth/google/callback":
+            ip = self.client_address[0]
+            limpar = "oauth_estado=; HttpOnly; SameSite=Lax; Path=/auth/google; Max-Age=0" + ("; Secure" if PRODUCAO else "")
+            if login_bloqueado(ip):
+                return self._redirect("/?erro=tentativas", [limpar])
+            q = parse_qs(urlparse(self.path).query)
+            nonce = validar_estado_oauth(self._cookie("oauth_estado"), q.get("state", [""])[0])
+            code = q.get("code", [""])[0]
+            if not nonce or not code or q.get("error"):
+                registrar_falha_login(ip)
+                return self._redirect("/?erro=login", [limpar])
+            try:
+                email = validar_identidade_google(trocar_codigo(code), nonce)
+            except PermissionError:
+                registrar_falha_login(ip)
+                return self._redirect("/?erro=nao-autorizado", [limpar])
+            except (ValueError, KeyError, TypeError, urllib.error.URLError, TimeoutError):
+                registrar_falha_login(ip)
+                return self._redirect("/?erro=login", [limpar])
+            _tentativas.pop(ip, None)
+            return self._redirect("/", [limpar, self._cookie_sessao(email)])
         arquivos = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
                     "/style.css": ("style.css", "text/css")}
         if path in arquivos:
@@ -202,7 +383,8 @@ class App(BaseHTTPRequestHandler):
             base = carregar_base()
             estado = banco().get("estado", estado_padrao())
             return self.reply({"base": base, "estado": estado, "conflitos": CONFLITOS,
-                               "csrf": csrf_da_sessao(self._token() or "dev"),
+                               "csrf": csrf_da_sessao(self._token()),
+                               "usuario": email_da_sessao(self._token()),
                                "persistencia": "postgres" if DATABASE_URL else "sqlite"})
         return self.reply({"error": "Não encontrado."}, 404)
 
@@ -220,29 +402,18 @@ class App(BaseHTTPRequestHandler):
         except (ValueError, TypeError):
             return self.reply({"error": "Confira a solicitação."}, 400)
 
-        if path == "/api/login":
-            ip = self.client_address[0]
-            if login_bloqueado(ip):
-                return self.reply({"error": "Muitas tentativas. Aguarde 10 minutos."}, 429)
-            if SENHA and not hmac.compare_digest(str(d.get("senha", "")), SENHA):
-                _tentativas.setdefault(ip, []).append(time.time())
-                return self.reply({"error": "Senha incorreta."}, 401)
-            cookie = f"sessao={criar_sessao()}; HttpOnly; SameSite=Strict; Path=/; Max-Age={SESSAO_SEGUNDOS}"
-            if PRODUCAO:
-                cookie += "; Secure"
-            return self.reply({"ok": True}, extra={"Set-Cookie": cookie})
-
         if not self._auth():
-            return self.reply({"error": "Faça login."}, 401)
-        if SENHA and not hmac.compare_digest(self.headers.get("X-CSRF", ""),
-                                              csrf_da_sessao(self._token())):
+            return self.reply({"error": "Faça login com Google."}, 401)
+        if not hmac.compare_digest(self.headers.get("X-CSRF", ""),
+                                   csrf_da_sessao(self._token())):
             return self.reply({"error": "Sessão expirada. Recarregue a página."}, 403)
+        if path == "/api/logout":
+            cookie = "sessao=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0" + ("; Secure" if PRODUCAO else "")
+            return self.reply({"ok": True}, extra={"Set-Cookie": cookie})
 
         estado = banco().get("estado", estado_padrao())
         if path == "/api/pecas":
             peca = {"id": secrets.token_hex(6), "titulo": str(d.get("titulo", ""))[:200],
-                    "formato": str(d.get("formato", ""))[:40], "cta": str(d.get("cta", ""))[:30],
-                    "data": str(d.get("data", ""))[:10], "status": "rascunho",
                     "origem": str(d.get("origem", "manual"))[:60],
                     "ativo": str(d.get("ativo", ""))[:200],
                     "legenda": str(d.get("legenda", ""))[:2000]}

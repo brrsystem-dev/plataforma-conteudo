@@ -8,19 +8,19 @@
 </head>
 <body>
 <div id="login" class="login hidden">
-  <form id="login-form">
+  <div class="login-card">
     <h1>Plataforma de Conteúdo</h1>
     <p>Ferramenta pessoal. Nada publica sem aprovação.</p>
-    <label>Senha <input type="password" id="senha" autocomplete="current-password" required></label>
-    <button>Entrar</button>
+    <p>Acesso somente com o Gmail autorizado.</p>
+    <a class="botao-google" href="/auth/google/login">Entrar com Google</a>
     <p id="login-erro" class="erro"></p>
-  </form>
+  </div>
 </div>
 
 <div id="app" class="hidden">
   <header>
     <strong>André Fernandes — Inteligência Imobiliária</strong>
-    <span id="persistencia" class="selo"></span>
+    <span id="usuario" class="selo"></span> <span id="persistencia" class="selo"></span> <button id="logout" type="button">Sair</button>
   </header>
   <nav id="nav">
     <button data-aba="hoje" class="ativa">Hoje</button>

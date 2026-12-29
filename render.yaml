@@ -13,11 +13,16 @@ services:
         value: plataforma.andrefernandescorretor.com.br
       - key: AMBIENTE
         value: producao
-      - key: PLATAFORMA_SENHA
-        sync: false
       - key: PLATAFORMA_SEGREDO
         generateValue: true
-      # DATABASE_URL: colar a Internal Database URL do Postgres no Render.
-      # Sem ela, cai para SQLite local, que pode zerar a cada deploy no plano free.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        value: https://plataforma.andrefernandescorretor.com.br/auth/google/callback
+      - key: EMAILS_AUTORIZADOS
+        sync: false
+      # Sem DATABASE_URL, cai para SQLite local, que pode zerar a cada deploy no plano free.
       - key: DATABASE_URL
         sync: false

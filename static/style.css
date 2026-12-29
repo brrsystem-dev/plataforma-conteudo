@@ -17,3 +17,6 @@ input,select,textarea{width:100%;padding:10px;border-radius:9px;border:1px solid
 .login{min-height:100vh;display:grid;place-items:center}.login form{background:#1a212a;padding:28px;border-radius:16px;width:min(380px,92vw)}
 .erro{color:#ff8f8f}.ok{color:#9fe6a8}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px;border-bottom:1px solid #2c3642;text-align:left;vertical-align:top}
+
+.botao-google{display:inline-block;padding:12px 18px;border-radius:999px;background:#fff;color:#111;text-decoration:none;font-weight:700}
+.login-card{max-width:420px;margin:12vh auto;padding:28px}

@@ -16,21 +16,19 @@ async function carregar() {
   D = await r.json();
   $("#login").classList.add("hidden");
   $("#app").classList.remove("hidden");
-  $("#persistencia").textContent = D.persistencia === "postgres" ? "Postgres" : "SQLite local";
+  $("#usuario").textContent = D.usuario || ""; $("#persistencia").textContent = D.persistencia === "postgres" ? "Postgres" : "SQLite local";
   $("#conflitos").innerHTML = "<strong>Regras vigentes e conflitos sinalizados</strong><ul>" +
     D.conflitos.map(c=>`<li>${esc(c)}</li>`).join("") + "</ul>";
   renderTudo();
 }
 
-$("#login-form").addEventListener("submit", async e => {
-  e.preventDefault();
-  try {
-    const r = await fetch("/api/login", {method:"POST", headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({senha:$("#senha").value})});
-    const j = await r.json().catch(()=>({}));
-    if (!r.ok) throw new Error(j.error || "Senha incorreta.");
-    carregar();
-  } catch (err) { $("#login-erro").textContent = err.message; }
+const errosLogin = {"nao-autorizado":"Este Gmail não está autorizado.", login:"Não foi possível concluir o login Google. Tente novamente.", tentativas:"Muitas tentativas. Aguarde 10 minutos."};
+const erroLogin = new URLSearchParams(location.search).get("erro");
+if (erroLogin) $("#login-erro").textContent = errosLogin[erroLogin] || errosLogin.login;
+
+$("#logout").addEventListener("click", async () => {
+  await api("/api/logout", {}).catch(()=>{});
+  location.href = "/";
 });
 
 $("#nav").addEventListener("click", e => {

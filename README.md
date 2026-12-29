@@ -3,18 +3,41 @@
 Ferramenta pessoal do Andre. Nada publica, nada envia, nada gasta.
 Publicação só manual, com aprovação dele.
 
-## Rodar local
+## Login Google
+
+Acesso somente com Gmail autorizado. Não existe senha própria da plataforma.
+O login acontece na tela do Google; a plataforma recebe o código OAuth, troca
+no endpoint do Google, confere state, nonce, e-mail verificado e a lista
+`EMAILS_AUTORIZADOS`, e cria sessão própria protegida.
+
+Variáveis obrigatórias em produção, configuradas no Render sem valor em chat
+ou código:
+
+- `PLATAFORMA_SEGREDO`: segredo forte, mínimo de 32 caracteres.
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET`
+- `GOOGLE_REDIRECT_URI`: exatamente
+  `https://plataforma.andrefernandescorretor.com.br/auth/google/callback`
+- `EMAILS_AUTORIZADOS`: Gmail autorizado; mais de um separado por vírgula.
+- `PUBLIC_HOST`: `plataforma.andrefernandescorretor.com.br`
+- `AMBIENTE`: `producao`
+- `DATABASE_URL`: opcional para subir, recomendada para persistência real.
+
+No Google Cloud, criar projeto, tela de consentimento OAuth e credencial de
+aplicativo da Web com o redirect acima. Client ID e secret vão direto no
+ambiente seguro do Render.
+
+Sem qualquer variável obrigatória, produção não sobe e o erro lista só os
+nomes faltantes. `PLATAFORMA_SENHA` não é usada e pode ser removida do Render.
+
+## Rodar local para teste
+
+Use credenciais OAuth de teste e redirect local cadastrado no Google, ou rode
+os testes com mocks:
 
 ```bash
-PLATAFORMA_SENHA=troque-esta-senha \
-PLATAFORMA_SEGREDO=um-segredo-longo-com-mais-de-32-caracteres \
-python3 app.py
-# http://127.0.0.1:8050
+python3 -m unittest discover -s tests -v
 ```
-
-Sem senha em ambiente local, o acesso abre para desenvolvimento.
-Em produção (`AMBIENTE=producao` ou `PUBLIC_HOST` definido), o servidor
-**não sobe** sem `PLATAFORMA_SENHA` e `PLATAFORMA_SEGREDO` forte.
 
 ## Persistência
 
@@ -29,9 +52,3 @@ Em produção (`AMBIENTE=producao` ou `PUBLIC_HOST` definido), o servidor
   faceless, calendário 4 a 10/01/2027 e galeria por referência de nome de
   arquivo. Nenhuma imagem privada de referência de terceiro entra no pacote.
 - Regras vigentes e conflitos aparecem na tela inicial da plataforma.
-
-## Testes
-
-```bash
-python3 -m unittest discover -s tests -v
-```
