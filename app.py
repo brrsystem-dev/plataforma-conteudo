@@ -35,6 +35,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 import oficina
 import estrategia
 import carrossel
+import af_editorial as af
 
 BASE = Path(__file__).parent
 STATIC = BASE / "static"
@@ -460,7 +461,7 @@ def avaliar_compliance(peca, ativos_estado=None, marca=None):
     """Bloqueios duros da Agência 360; score é heurística, nunca previsão."""
     bloqueios, alertas = [], []
     texto = _texto_peca(peca)
-    if peca.get("origem") in ("oficina", "texto-exato"):
+    if peca.get("origem") in ("oficina", "texto-exato", "af3"):
         if marca and oficina.viola(marca, texto):
             bloqueios.append("Texto contém expressão proibida ou exemplo ruim da memória de marca.")
         if "creci" in re.sub(r"[\W_]", "", texto.casefold()) and peca.get("creci_na_peca") is not True:
@@ -621,6 +622,8 @@ def arte_pagina_svg(peca, indice):
     paginas = peca.get("paginas") or [{"titulo": peca.get("titulo", ""), "texto": peca.get("legenda", "")}]
     if not 0 <= indice < len(paginas):
         raise IndexError("Página de arte não encontrada.")
+    if "af3" in (peca.get("arte") or {}):
+        return af.svg(peca, banco())
     if str((peca.get("arte") or {}).get("modelo")) in carrossel.MODELOS:
         return carrossel.svg(peca, indice)
     pagina = paginas[indice]
@@ -1451,6 +1454,7 @@ class App(BaseHTTPRequestHandler):
             return self._redirect("/", [limpar, self._cookie_sessao(email)])
         arquivos = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
                     "/projeto.js": ("projeto.js", "text/javascript"),
+                    "/af.js": ("af.js", "text/javascript"),
                     "/estrategia.js": ("estrategia.js", "text/javascript"),
                     "/pdf.min.mjs": ("pdfjs/pdf.min.mjs", "text/javascript"),
                     "/pdf.worker.min.mjs": ("pdfjs/pdf.worker.min.mjs", "text/javascript"),
@@ -1490,6 +1494,8 @@ class App(BaseHTTPRequestHandler):
                 return self.reply({"error": "Peça não encontrada."}, 404)
             try:
                 return self.reply(arte_pagina_svg(peca, int(m.group(2))), 200, "image/svg+xml")
+            except ValueError as erro:
+                return self.reply({"error": str(erro)}, 422)
             except IndexError:
                 return self.reply({"error": "Página de arte não encontrada."}, 404)
         m = re.fullmatch(r"/api/ativos/([A-Za-z0-9_-]+)/miniatura\.webp", path)
@@ -1531,7 +1537,7 @@ class App(BaseHTTPRequestHandler):
             base = carregar_base()
             st = status_persistencia()
             estado = normalizar_estado(banco().get("estado", estado_padrao())) if st["ok"] else estado_padrao()
-            return self.reply({"estrategia": estrategia.perfil(estado), "padrao": estrategia.PADRAO,
+            return self.reply({"familias_af": list(af.FAMILIAS), "estrategia": estrategia.perfil(estado), "padrao": estrategia.PADRAO,
                                "semanas": estrategia.opcoes(calendario_itens(estado, base), base["biblia"]),
                                "base": base, "estado": estado, "conflitos": CONFLITOS,
                                "csrf": csrf_da_sessao(self._token()),
@@ -1590,7 +1596,43 @@ class App(BaseHTTPRequestHandler):
             for nome, texto in (("fonte", fonte), ("adaptacao", leitura["proposta"])):
                 leitura[nome] = avaliar_compliance({"origem": "oficina", "roteiro": texto}, marca=estado.get("oficina"))["bloqueios"]
             return self.reply(leitura)
-        if path.startswith("/api/estrategia/"):
+        if path in ("/api/af/preview", "/api/af/salvar"):
+            try:
+                config = af.validar(d.get("capa") if isinstance(d, dict) else None)
+                ativo = banco().obter_ativo(config["foto"])
+                if not ativo or not ativo[0].get("direitos_confirmados"):
+                    raise ValueError("Escolha uma foto autorizada da galeria.")
+                sha = hashlib.sha256(ativo[1]).hexdigest()
+                tela, qa = af.render(config, af.obter(banco(), config["foto"], sha))
+                imagem = af.png(tela)
+                arte = dict(af3=config, sha256=sha, resolucao="1080x1350",
+                            pixels=hashlib.sha256(tela.tobytes()).hexdigest(), qa=qa["nota"])
+                origem = d.get("origem", "")
+                anterior = next((p for p in estado["pecas"] if p["id"] == origem and not p["teste"]), None)
+                if origem and not anterior:
+                    raise ValueError("Peça original ausente.")
+                token = _assinar("af3:" + json.dumps([arte, origem], sort_keys=True))
+                if path.endswith("/preview"):
+                    return self.reply({"qa": qa, "token": token, "png": base64.b64encode(imagem).decode()})
+                if qa["nota"] < 90:
+                    raise ValueError("QA abaixo de 90. Revise recorte, contraste ou textos antes de salvar.")
+                if d.get("token") != token:
+                    raise ValueError("A foto ou os ajustes mudaram. Gere outra prévia.")
+                if any(p.get("arte", {}).get("pixels") == arte["pixels"] and
+                       p["arte"].get("af3") == config and p.get("derivada_de") == origem for p in estado["pecas"]):
+                    raise ValueError("Esta capa já foi salva.")
+                peca = dict(id=secrets.token_hex(6), titulo=config["titulo"], origem="af3",
+                            formato="Capa editorial", paginas=[dict(titulo=config["titulo"], texto=config["sub"])],
+                            legenda=config["cta"], arte=arte, status="rascunho", aprovado_por="",
+                            ativos_vinculados=[config["foto"]], derivada_de=origem, creci_na_peca=False)
+                bloqueios = avaliar_compliance(peca, estado["ativos"], estado.get("oficina"))["bloqueios"]
+                if bloqueios:
+                    raise ValueError(" ".join(bloqueios))
+                estado["pecas"].append(peca)
+                estado = normalizar_estado(estado)
+            except ValueError as erro:
+                return self.reply({"error": str(erro)}, 400)
+        elif path.startswith("/api/estrategia/"):
             try:
                 if not isinstance(d, dict):
                     raise ValueError("Confira os dados enviados.")
@@ -1695,6 +1737,8 @@ class App(BaseHTTPRequestHandler):
                 estado["pecas"].append(dict(proposta, id=secrets.token_hex(6)))
             estado = normalizar_estado(estado)
         elif path == "/api/pecas":
+            if isinstance(d.get("arte"), dict) and "af3" in d["arte"]:
+                return self.reply({"error": "Use o editor AF para criar a capa."}, 400)
             peca = {"id": secrets.token_hex(6), "titulo": str(d.get("titulo", ""))[:200],
                     "origem": str(d.get("origem", "manual"))[:60],
                     "formato": str(d.get("formato", "Não informado"))[:40] or "Não informado",
@@ -1807,6 +1851,8 @@ class App(BaseHTTPRequestHandler):
             arte_nova = campos.get("arte", peca.get("arte"))
             if not isinstance(arte_nova, dict):
                 return self.reply({"error": "Arte inválida."}, 400)
+            if "af3" in arte_nova or "af3" in peca["arte"]:
+                return self.reply({"error": "Edite a capa em AF Editorial para criar outra versão."}, 400)
             if any(str(a.get("modelo")) in carrossel.MODELOS for a in (peca["arte"], arte_nova)):
                 try:
                     oficina.conferir_paginas({**peca, **campos})
@@ -1854,6 +1900,11 @@ class App(BaseHTTPRequestHandler):
             if novo not in {"rascunho", "aprovada", "agendada", "publicada", "arquivada"}:
                 return self.reply({"error": "Status inválido."}, 400)
             if novo == "aprovada":
+                if "af3" in peca["arte"]:
+                    try:
+                        af.verificar(peca, banco())
+                    except ValueError as erro:
+                        return self.reply({"error": str(erro)}, 422)
                 avaliacao = avaliar_compliance(peca, estado.get("ativos", []), estado.get("oficina"))
                 if avaliacao["bloqueios"]:
                     return self.reply({"error": "Compliance bloqueou a aprovação.",
@@ -1885,8 +1936,11 @@ class App(BaseHTTPRequestHandler):
             manifesto = manifesto_exportacao(peca, estado)
             pacote = {k: peca.get(k, "") for k in ("id", "titulo", "formato", "data", "cta", "ativo", "legenda", "direcao", "status", "aprovado_por", "aprovado_em", "aprovacao_hash", "versao", "briefing", "estrategia", "referencias", "roteiro", "paginas", "ativos_vinculados", "arte", "copy", "pos_post", "calendario_id", "modo", "marca_dagua", "creci_na_peca")}
             pacote["manifesto"] = manifesto
-            pacote["arte_svg"] = [arte_pagina_svg(peca, i).decode()
-                                  for i in range(len(peca.get("paginas") or [1]))]
+            try:
+                pacote["arte_svg"] = [arte_pagina_svg(peca, i).decode()
+                                      for i in range(len(peca.get("paginas") or [1]))]
+            except ValueError as erro:
+                return self.reply({"error": str(erro)}, 422)
             peca["exportado_em"] = manifesto["exportado_em"]
             banco().set("estado", estado)
             banco().auditar(path, email_da_sessao(self._token()),
