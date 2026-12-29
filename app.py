@@ -368,8 +368,9 @@ def normalizar_estado(estado):
     ``aprovado_por`` veio de teste/manual persistido e não prova aprovação do
     Andre; volta a rascunho de teste, fora do placar real.
     """
+    marca_salva = (estado or {}).get("marca")
     estado = {**estado_padrao(), **(estado or {})}
-    estado["marca"] = normalizar_marca(estado.get("marca"), estado.get("oficina"))
+    estado["marca"] = normalizar_marca(marca_salva, estado.get("oficina"))
     pecas = []
     for original in estado.get("pecas", []):
         peca = dict(original)
@@ -1496,7 +1497,7 @@ class App(BaseHTTPRequestHandler):
             if not ativo:
                 return self.reply({"error": "Ativo não sincronizado."}, 404)
             return self.reply(ativo[1], 200, "image/webp",
-                              {"Content-Disposition": "inline", "Cache-Control": "private, max-age=3600"})
+                              {"Content-Disposition": "inline"})
         if path in ("/api/conversas", "/api/resultados", "/api/calendario"):
             if not self._auth():
                 return self.reply({"error": "Faça login."}, 401)
@@ -1625,7 +1626,8 @@ class App(BaseHTTPRequestHandler):
                 anteriores = estado.get("oficina", {})
                 if not isinstance(d, dict):
                     raise ValueError("Confira o plano.")
-                marca = oficina.memoria({**{k: anteriores.get(k, "") for k in oficina.CAMPOS_MARCA}, **d})
+                marca = oficina.memoria({"kit": anteriores.get("kit", estado["marca"]["kit"]),
+                                          **{k: anteriores.get(k, "") for k in oficina.CAMPOS_MARCA}, **d})
                 propostas = oficina.planejar(marca)
             except ValueError as erro:
                 return self.reply({"error": str(erro)}, 400)

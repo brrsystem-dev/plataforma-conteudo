@@ -84,7 +84,8 @@ def planejar(m):
     pecas = []
     pilares = linhas(m.get("pilares", ""))
     bons = linhas(m.get("bons", ""))
-    for etapa, (gancho, passo, exemplo, palavra) in zip(("topo", "meio", "fundo"), angulos):
+    quantidade = int(m.get("quantidade") or 1)
+    for etapa, (gancho, passo, exemplo, palavra) in zip(("topo", "meio", "fundo"), angulos[:quantidade]):
         i = len(pecas)
         pilar = pilares[i % len(pilares)] if pilares else ""
         if pilar:
@@ -111,6 +112,7 @@ def planejar(m):
             extra["arte"] = dict(kit=m["kit"], modelo=m["modelo"], resolucao="1080x1350")
         pecas.append(dict(**extra, estrategia={"funil": etapa, "pilar": pilar}, titulo=f"{tema} • {gancho}", origem="oficina", formato="Carrossel",
                           cta=palavra, legenda=convite, referencias=referencias,
+                          briefing={"publico": m["publico"]},
                           direcao=f"Falar com {m['publico']} em tom {m['tom']}.",
                           roteiro="\n".join([gancho, f"{abertura} Hoje, {tema}.", passo, exemplo, convite]),
                           paginas=[dict(titulo=t, texto=x) for t, x in telas],
@@ -119,7 +121,7 @@ def planejar(m):
                           *(t for par in telas for t in par)])
         if viola(m, texto):
             raise ValueError("Plano contém uma expressão proibida ou exemplo ruim. Revise tema e diretrizes.")
-    return pecas[:int(m.get("quantidade") or 1)]
+    return pecas
 
 
 def revisar(bio):

@@ -22,13 +22,15 @@ class TestRodada6(unittest.TestCase):
   self.assertEqual(estado["marca"]["kit"]["fundo"],"#123456")
   self.assertFalse(estado["calendario"]["aprovado"])
 
-import http.client, os, tempfile, threading
+import http.client, secrets, tempfile, threading
+from unittest.mock import patch
 from http.server import ThreadingHTTPServer
-os.environ.setdefault("PLATAFORMA_SEGREDO","segredo-de-teste-com-mais-de-32-caracteres!!")
-os.environ.setdefault("EMAILS_AUTORIZADOS","andre@exemplo.com")
 class TestHttpRodada6(unittest.TestCase):
  @classmethod
  def setUpClass(cls):
+  config = patch.multiple(app, SEGREDO=secrets.token_hex(32), EMAILS_AUTORIZADOS="andre@exemplo.com")
+  config.start()
+  cls.addClassCleanup(config.stop)
   cls.tmp=tempfile.TemporaryDirectory(); cls.original=app.BANCO
   app.BANCO=app.Banco("",caminho=str(Path(cls.tmp.name)/"r6.db"))
   app.BANCO.set("estado",app.estado_padrao())
@@ -37,7 +39,7 @@ class TestHttpRodada6(unittest.TestCase):
   token=app.criar_sessao("andre@exemplo.com"); cls.cookie=f"sessao={token}"; cls.csrf=app.csrf_da_sessao(token)
  @classmethod
  def tearDownClass(cls):
-  cls.server.shutdown(); app.BANCO=cls.original; cls.tmp.cleanup()
+  cls.server.shutdown(); cls.server.server_close(); app.BANCO=cls.original; cls.tmp.cleanup()
  def req(self,path,body):
   c=http.client.HTTPConnection("127.0.0.1",self.port,timeout=10)
   c.request("POST",path,json.dumps(body),{"Host":"127.0.0.1","Cookie":self.cookie,"Content-Type":"application/json","X-CSRF":self.csrf})
@@ -51,3 +53,32 @@ class TestHttpRodada6(unittest.TestCase):
   self.assertEqual(j["estado"]["marca"]["publico"],"Casais")
   self.assertEqual(j["estado"]["oficina"]["publico"],"Solteiros")
   self.assertFalse(j["estado"]["calendario"]["aprovado"])
+
+
+ def test_kit_herdado_sem_reenvio(self):
+  self.assertEqual(self.req("/api/marca", {"kit":{"fundo":"#123456"}})[0], 200)
+  codigo, j = self.req("/api/oficina/plano", dict(PLANO, modelo="capa"))
+  self.assertEqual(codigo, 200)
+  self.assertEqual(j["estado"]["pecas"][-1]["arte"]["kit"]["fundo"], "#123456")
+
+
+class TestAuditoriaUso(unittest.TestCase):
+    def test_publico_legado_sem_marca(self):
+        estado = app.normalizar_estado({"oficina": {"publico": "Casais"}})
+        self.assertEqual(estado["marca"]["publico"], "Casais")
+
+    def test_veto_so_em_roteiro_solicitado(self):
+        plano = oficina.memoria(dict(PLANO, proibicoes="baldeações"))
+        self.assertEqual(len(oficina.planejar(plano)), 1)
+        with self.assertRaises(ValueError):
+            oficina.planejar(dict(plano, quantidade="3"))
+
+    def test_publico_no_briefing(self):
+        p = oficina.planejar(oficina.memoria(PLANO))[0]
+        self.assertEqual(p.get("briefing", {}).get("publico"), PLANO["publico"])
+
+    def test_mcp_descreve_padrao_e_opcao(self):
+        import mcp_oficina
+        ferramenta = next(t for t in mcp_oficina.FERRAMENTAS if t["name"] == "planejar")
+        self.assertIn("1 rascunho", ferramenta["description"])
+        self.assertIn("3", ferramenta["description"])
