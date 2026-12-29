@@ -54,7 +54,7 @@ GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 
 CONFLITOS = [
     "Posicionamento vigente: São Paulo inteira. Zona Sul só como campanha ou série, nunca fachada.",
-    "Peça limpa: sem CRECI, nome ou assinatura na arte. CRECI fica no perfil e no controle interno.",
+    "Marca dágua @Afernandescorretor nas peças. CRECI na peça em anúncio de imóvel/venda ou quando Andre mandar; informativo MCMV sem CRECI por decisão dele, risco legal registrado.",
     "Cor livre por tema. Paleta do manual é referência, não trava.",
     "Cury em formalização e comissão: não confirmados. Não usar em peça sem confirmação do Andre.",
     "Taxas e subfaixa MCMV 2027: fontes divergiram. Nenhum número sem fonte oficial vigente com data.",
@@ -486,7 +486,7 @@ def peca_p2_001():
     return {
         "id": "p2-001", "titulo": "Comprar um apê começa antes da visita",
         "origem": "validacao-p2", "formato": "Carrossel", "data": "", "cta": "SIMULAR",
-        "ativo": "", "direcao": "Tipografia editorial grande, cor livre por página, peça limpa sem assinatura.",
+        "ativo": "", "direcao": "Tipografia editorial grande, cor livre por página, marca dágua @Afernandescorretor, sem CRECI por ser peça informativa.", "marca_dagua": "@Afernandescorretor", "creci_na_peca": False, "tipo_peca": "informativa",
         "legenda": legenda, "status": "rascunho", "teste": False, "validacao": True,
         "aprovado_por": "", "aprovado_em": "", "aprovacao_hash": "", "versao": 1,
         "exportavel": False,
@@ -503,7 +503,7 @@ def peca_p2_001():
                  "qualidade": ["Capa legível em miniatura", "Um fato por página",
                                "Contraste e margem segura conferidos",
                                "CTA único só no fechamento",
-                               "Sem número, imóvel, promessa, nome, CRECI ou assinatura"]},
+                               "Sem número, imóvel ou promessa", "Marca dágua @Afernandescorretor", "Sem CRECI por ser informativa"]},
         "copy": {"legenda": legenda,
                  "hashtags": ["#primeiroape", "#saopaulo", "#minhacasaminhavida"],
                  "comentario_fixado": "Comente SIMULAR e eu te chamo com o passo a passo da conta."},
@@ -569,7 +569,7 @@ def arte_pagina_svg(peca, indice):
 
     Hierarquia editorial: série, título condensado gigante, um fato por
     página, diagonal de cor livre por tema, margem segura e CTA único no
-    fechamento. Sem nome, CRECI, assinatura, número financeiro ou promessa.
+    fechamento. Marca dágua @Afernandescorretor; CRECI só anúncio imóvel/venda ou comando Andre.
     """
     from xml.sax.saxutils import escape as xesc
     paginas = peca.get("paginas") or [{"titulo": peca.get("titulo", ""), "texto": peca.get("legenda", "")}]
@@ -643,6 +643,10 @@ def arte_pagina_svg(peca, indice):
         opacidade = "1" if i == indice else "0.35"
         partes.append(f"<rect x='{x}' y='1268' width='{largura}' height='10' rx='5' "
                       f"fill='{destaque}' opacity='{opacidade}'/>")
+    marca = str(peca.get("marca_dagua") or "@Afernandescorretor")
+    partes.append(f"<text x='72' y='1238' font-family='Inter, Arial' font-size='30' font-weight='800' fill='{texto_cor}' opacity='0.82'>{xesc(marca)}</text>")
+    if peca.get("creci_na_peca") or peca.get("tipo_peca") in ("anuncio_imovel", "venda"):
+        partes.append(f"<text x='72' y='1282' font-family='Inter, Arial' font-size='27' font-weight='700' fill='{texto_cor}' opacity='0.82'>CRECI-SP 265764-F</text>")
     partes.append(
         f"<text x='1008' y='1280' text-anchor='end' font-family='Inter, Arial' "
         f"font-size='32' font-weight='800' fill='{texto_cor}'>{indice + 1}/{len(paginas)}</text></svg>")

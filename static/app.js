@@ -529,8 +529,7 @@ function renderMarca() {
       inteira, primeiro imóvel e Minha Casa Minha Vida sem promessa.</p>
       <p><strong>Assinatura editorial:</strong> Entra. Eu te mostro a conta.</p></article>
     <article class="card"><h3>Peça limpa, cor livre</h3>
-      <p>Sem CRECI, nome ou assinatura na arte, por decisão do Andre. CRECI fica no
-      perfil e no controle interno. Identificação profissional segue pendente de
+      <p>Marca dágua @Afernandescorretor nas peças. CRECI entra em anúncio de imóvel/venda ou quando Andre mandar; peça informativa MCMV segue sem CRECI por decisão dele, risco registrado. Identificação profissional segue pendente de
       validação normativa antes de anúncio.</p></article>
   </div>`;
 }

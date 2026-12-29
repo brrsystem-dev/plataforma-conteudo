@@ -49,7 +49,7 @@ class TestPacote(unittest.TestCase):
 
     def test_conflitos_sinalizados(self):
         junto = " ".join(app.CONFLITOS)
-        for termo in ("São Paulo inteira", "Peça limpa", "Cor livre", "Cury",
+        for termo in ("São Paulo inteira", "Marca dágua", "Cor livre", "Cury",
                       "fonte oficial", "autorizado", "Família exata", "avatar"):
             self.assertIn(termo, junto)
 
