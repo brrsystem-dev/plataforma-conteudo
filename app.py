@@ -31,6 +31,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
+import oficina
+
 BASE = Path(__file__).parent
 STATIC = BASE / "static"
 DATA_FILE = BASE / "data" / "agencia360.json"
@@ -1327,7 +1329,7 @@ class App(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-                         "img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+                         "media-src 'self' blob:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -1490,6 +1492,7 @@ class App(BaseHTTPRequestHandler):
                                "aviso_infraestrutura": st["aviso"],
                                "schema_versao": st.get("schema_versao"),
                                "limites_ativos": banco().uso_miniaturas() if st["ok"] else None,
+                               "revisao_bio": oficina.revisar(estado.get("oficina", {}).get("bio", "")),
                                "resultados": indicadores(estado),
                                "calendario": {"aprovado": False,
                                               "itens": calendario_itens(estado),
@@ -1524,7 +1527,18 @@ class App(BaseHTTPRequestHandler):
         if not st["ok"]:
             return self.reply({"error": st["aviso"], "infraestrutura_pendente": True}, 503)
         estado = normalizar_estado(banco().get("estado", estado_padrao()))
-        if path == "/api/pecas":
+        if path == "/api/oficina/plano":
+            try:
+                marca = oficina.memoria(d)
+            except ValueError as erro:
+                return self.reply({"error": str(erro)}, 400)
+            if marca == estado.get("oficina"):
+                return self.reply({"error": "Plano já criado. Ajuste o tema para outra rodada."}, 409)
+            estado["oficina"] = marca
+            for proposta in oficina.planejar(marca):
+                estado["pecas"].append(dict(proposta, id=secrets.token_hex(6)))
+            estado = normalizar_estado(estado)
+        elif path == "/api/pecas":
             peca = {"id": secrets.token_hex(6), "titulo": str(d.get("titulo", ""))[:200],
                     "origem": str(d.get("origem", "manual"))[:60],
                     "formato": str(d.get("formato", "Não informado"))[:40] or "Não informado",

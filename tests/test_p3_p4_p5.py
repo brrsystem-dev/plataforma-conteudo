@@ -297,6 +297,30 @@ class TestHttpP345(unittest.TestCase):
         self.assertIn("@Afernandescorretor", pacote["arte_svg"][0])
         self.assertNotIn("CRECI", pacote["arte_svg"][0])
 
+    def test_oficina(self):
+        url = "/api/oficina/plano"
+        dados = dict(tema="Primeiro imóvel", publico="Casais", tom="direto", modelo="guia")
+        for opcoes, codigo in [({"auth": False}, 401), ({"csrf": False}, 403)]:
+            self.assertEqual(self.req("POST", url, dados, **opcoes)[0], codigo)
+        self.assertEqual(self.req("POST", url, {})[0], 400)
+        antes = len(app.BANCO.get("estado", {})["pecas"])
+        self.assertEqual(self.req("POST", url, dados)[0], 200)
+        self.assertEqual(self.req("POST", url, dados)[0], 409)
+        estado = json.loads(self.req("GET", "/api/state")[1])["estado"]
+        self.assertFalse(estado["calendario"]["aprovado"])
+        self.assertEqual(estado["oficina"]["tema"], dados["tema"])
+        self.assertEqual(len(estado["pecas"]), antes + 3)
+        p = estado["pecas"][-1]
+        self.assertFalse(p["exportavel"])
+        self.assertEqual(p["data"], "")
+        self.assertNotIn(b"<image", app.arte_pagina_svg(p, 0))
+        alvo = {"id": p["id"]}
+        self.assertEqual(self.req("POST", "/api/pecas/exportar", alvo)[0], 403)
+        for status in ("aprovada", "rascunho"):
+            self.assertEqual(self.req("POST", "/api/pecas/status", dict(alvo, status=status))[0], 200)
+            codigo = 200 if status == "aprovada" else 403
+            self.assertEqual(self.req("POST", "/api/pecas/exportar", alvo)[0], codigo)
+
     def test_interface_p345(self):
         js = (Path(app.BASE) / "static" / "app.js").read_text(encoding="utf-8")
         for termo in ("CRM privado", "teste fictícia", "fora dos indicadores",

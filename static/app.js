@@ -4,7 +4,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g,
   c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const titulos = { hoje: "Hoje", criar: "Criar", calendario: "Calendário",
+const titulos = { oficina: "Oficina", hoje: "Hoje", criar: "Criar", calendario: "Calendário",
   biblioteca: "Biblioteca", imagens: "Imagens", conversas: "Conversas",
   agencia: "Agência 360", resultados: "Resultados", marca: "Marca",
   compliance: "Compliance" };
@@ -774,7 +774,7 @@ async function recarregarEstado() {
 function renderTudo() {
   renderHoje(); renderCriar(); renderCalendario(); renderBiblioteca();
   renderImagens(); renderConversas(); renderAgencia(); renderResultados();
-  renderMarca(); renderCompliance(); abrirAba(abaAtual);
+  renderMarca(); renderOficina(); renderCompliance(); abrirAba(abaAtual);
 }
 
 document.addEventListener("click", async e => {
@@ -850,4 +850,136 @@ document.addEventListener("click", async e => {
     }
   } catch (err) { mostrarErro(err.message); }
 });
+function renderOficina() {
+  const painel = $("[data-painel=oficina]");
+  const m = D.estado.oficina || {};
+  const fila = D.estado.pecas.filter(p => !p.teste &&
+    ["rascunho", "aprovada"].includes(p.status)).reverse();
+  const anterior = $("video", painel);
+  if (anterior?.src) URL.revokeObjectURL(anterior.src);
+  painel.innerHTML = `
+    <p class="eyebrow">Plano da semana · meta de 30 minutos</p>
+    <h2>Da dúvida à conversa</h2>
+    <p>5 min para a marca · 5 para referências · 10 para roteiros · 10 para revisar</p>
+    <div class="grade-2">
+    <form id="plano" class="card">
+      <h3>Memória de marca</h3>
+      <label>Público<input required name="publico" maxlength="60" value="${esc(m.publico || "Primeiro imóvel em São Paulo")}"></label>
+      <label>Tom<select name="tom"><option value="direto">Direto</option><option value="acolhedor">Acolhedor</option></select></label>
+      <label>Bio pública para análise<textarea name="bio" maxlength="320">${esc(m.bio)}</textarea></label>
+      <label>Tema da semana<input name="tema" required maxlength="64" value="${esc(m.tema)}" placeholder="Primeiro apartamento em São Paulo"></label>
+      <label>Modelo<select name="modelo"><option value="guia">Guia · 4 páginas</option><option value="pergunta">Pergunta · 3 páginas</option></select></label>
+      <label>Referências · uma por linha, sem dados pessoais<textarea name="referencias" maxlength="2000">${esc(m.referencias)}</textarea></label>
+      <label>Importar notas .txt (substitui o campo)<input id="notas" type="file" accept=".txt"></label>
+      <button class="primario">Salvar e criar 3 rascunhos</button>
+      <p role="status" id="retorno"></p>
+    </form>
+    <div>
+      <article class="card"><h3>Revisão da última bio salva</h3>
+        ${(D.revisao_bio || []).map(x => `<p>${esc(x)}</p>`).join("")}
+        <p>${esc(D.resultados?.recomendacao?.texto)}</p></article>
+      <article class="card"><h3>Corte assistido · prévia local</h3>
+        <p>Teste o gancho nos primeiros 15 segundos. Ajuste até incluir o convite. Sem envio ou renderização.</p>
+        <input aria-label="Vídeo local" id="clipe" type="file" accept="video/*">
+        <video style="width:100%;max-height:300px" controls playsinline></video>
+        <label>Início em segundos<input type="number" id="inicio" min="0" step="any" value="0"></label>
+        <label>Fim em segundos<input type="number" id="fim" min="0" step="any"></label>
+        <button id="trecho" disabled>Reproduzir trecho</button>
+        <p role="status" id="aviso-video"></p>
+      </article>
+    </div></div>
+    <h2>Fila manual · ${fila.length}</h2>
+    <p>Abra o detalhe para revisar. A aprovação e a exportação são individuais.</p>
+    ${fila.map(p => {
+      const ajustes = [...(p.compliance?.bloqueios || []), ...(p.compliance?.alertas || [])];
+      if (!p.cta) ajustes.push("Defina uma palavra para rastrear a conversa.");
+      return `<article class="card"><p class="eyebrow">${aprovada(p) ?
+        "Aprovada · conferir exportação" : "Em produção"}</p><h3>${esc(p.titulo)}</h3>
+        <p>${esc(ajustes.join(" ") || "Confira se o gancho leva à chamada final.")}</p>
+        ${p.origem === "oficina" && !aprovada(p) ? `<details><summary>Editar roteiro e páginas</summary>
+          <form data-edicao="${esc(p.id)}">
+            <label>Roteiro<textarea required rows="6" name="roteiro" maxlength="8000">${esc(p.roteiro)}</textarea></label>
+            ${p.paginas.map((pg, i) => `<label>Página ${i+1}<input required name="titulo${i}" maxlength="90" value="${esc(pg.titulo)}">
+              <textarea name="texto${i}" required maxlength="250">${esc(pg.texto)}</textarea></label>`).join("")}
+            <button>Salvar nova versão</button>
+          </form></details>` : ""}
+        <button data-detalhe="${esc(p.id)}">Revisar peça</button></article>`;
+    }).join("") || "<p>Crie seu primeiro plano acima.</p>"}`;
+  for (const editor of $$("[data-edicao]", painel)) {
+    editor.onsubmit = async e => {
+      e.preventDefault();
+      const p = fila.find(item => item.id === editor.dataset.edicao);
+      const f = new FormData(editor);
+      const paginas = p.paginas.map((pg, i) => ({ ...pg,
+        titulo: f.get("titulo" + i), texto: f.get("texto" + i) }));
+      try {
+        await api("/api/pecas/atualizar", { id: p.id, campos: { roteiro: f.get("roteiro"), paginas } });
+        await recarregarEstado();
+      } catch (erro) { mostrarErro(erro.message); }
+    };
+  }
+  const form = $("#plano");
+  form.elements.tom.value = m.tom || "direto";
+  form.elements.modelo.value = m.modelo || "guia";
+  $("#notas").onchange = async e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const notas = f.size <= 8000 ? await f.text() : null;
+    if (notas === null || notas.length > 2000) {
+      $("#retorno").textContent = "Use até 2.000 caracteres.";
+      return;
+    }
+    form.elements.referencias.value = notas;
+  };
+  form.onsubmit = async e => {
+    e.preventDefault();
+    $("button", form).disabled = true;
+    try {
+      await api("/api/oficina/plano", Object.fromEntries(new FormData(form)));
+      await recarregarEstado();
+      $("#retorno").textContent = "Três rascunhos na fila manual.";
+    } catch (erro) { $("#retorno").textContent = erro.message; }
+    finally { $("button", form).disabled = false; }
+  };
+  configurarTrecho($("video", painel));
+}
+
+function configurarTrecho(video) {
+  let limite = Infinity;
+  const aviso = $("#aviso-video"), botao = $("#trecho");
+  $("#clipe").onchange = e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    if (video.src) URL.revokeObjectURL(video.src);
+    limite = Infinity;
+    botao.disabled = true;
+    aviso.textContent = "";
+    video.src = URL.createObjectURL(f);
+  };
+  video.onerror = () => { aviso.textContent = "Formato indisponível neste navegador."; };
+  video.onloadedmetadata = () => {
+    $("#inicio").value = 0;
+    $("#fim").value = Math.min(15, video.duration);
+    botao.disabled = !Number.isFinite(video.duration);
+  };
+  botao.onclick = async () => {
+    const a = $("#inicio").valueAsNumber, b = $("#fim").valueAsNumber;
+    if (!(0 <= a && a < b && b <= video.duration)) {
+      aviso.textContent = "Confira o início e o fim dentro da duração do vídeo.";
+      return;
+    }
+    limite = b;
+    video.currentTime = a;
+    aviso.textContent = "Prévia de " + (b - a).toFixed(1) + " s";
+    try { await video.play(); }
+    catch { aviso.textContent = "Não foi possível reproduzir."; }
+  };
+  video.ontimeupdate = () => {
+    if (video.currentTime >= limite) {
+      video.pause();
+      limite = Infinity;
+    }
+  };
+}
+
 carregar();
