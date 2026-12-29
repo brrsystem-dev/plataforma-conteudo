@@ -160,3 +160,52 @@ Agência 360, Resultados, Marca e Compliance.
   sem atribuição; perda com motivos; presencial x faceless e taxas só com
   amostra mínima de 10 conversas reais; recomendação sempre com evidência e
   limite, sem alterar calendário nem gasto. `GET /api/resultados` autenticado.
+
+## Correções de fechamento (clique, Paulista, lote retomável, mobile)
+
+- Botões críticos com proteção de clique duplicado: durante a ação ficam
+  `disabled`, `aria-busy`, com spinner e rótulo de progresso (Criando teste
+  CRM…, Provando backup…, Exportando…, Aprovando…, Salvando…). Vale para
+  P2-001, peça/conversa de teste, backup, aprovar/voltar rascunho, exportar,
+  restaurar versão, usar calendário/Bíblia, sair e formulários de peça,
+  calendário, conversa, CRM e lote da galeria.
+- Teste CRM idempotente no servidor: clique duplicado ou outra aba não cria
+  segundo teste; `POST /api/conversas/teste` devolve `duplicado_evitado`.
+- Fundo Avenida Paulista reconhecível em SVG próprio (login e hero de Hoje):
+  MASP vermelho suspenso sobre pilotis, antena treliçada, torres com janelas,
+  faixa da avenida com faixas de pedestre e ônibus. Sem foto, ativo, texto ou
+  identidade de terceiro.
+- Galeria lote até 94 retomável: checkpoint no navegador guarda só nome,
+  tamanho e status por arquivo, nunca o original. Interrompeu, selecione os
+  mesmos arquivos e retome só pendentes/erros; já sincronizado no servidor é
+  pulado sem reenviar. Resumo com sincronizados/erros/pendentes, erro por
+  arquivo e botão Limpar checkpoint. Servidor segue descartando originais e
+  gravando só WebP privado de até 480px.
+- Prova mobile local em `../auditoria-visual-fechamento/`: Hoje, Conversas,
+  Imagens e Login em 360/390/430, 12 screenshots, sem rolagem horizontal.
+
+## Oficina P6–P8 (PR #1 Codex integrado localmente)
+
+- Integração local do PR #1 `engenharia/andre-p6-p8` (commits `5c7fdfa` e
+  `4b9c054`, rodada 2) sobre as correções de fechamento, sem push/deploy.
+  Aba Oficina: memória de marca, plano da semana em 30 min com 3 rascunhos
+  editáveis (um por etapa do funil), referências importáveis (.txt ou
+  coladas) com leitura e sugestão separada sob compliance, análise local de
+  luminosidade PNG/JPEG, revisão de bio, prévia local de corte de vídeo com
+  marcação início/fim e fila manual ordenada por bloqueios/revisão/aprovadas.
+  `carrossel.py`: 8 modelos originais novos (capa, lista, mito, passos,
+  comparar, prova, bastidores, convite) além de Guia/Pergunta, SVG 1080×1350,
+  kit de marca (3 cores, tamanho, entrelinha, alinhamento, contraste,
+  posição), texto exato independente e cópia dos ajustes por peça; marca
+  d'água @Afernandescorretor em faixa de assinatura separada (zona segura,
+  nunca sobre rosto) e CRECI só com `creci_na_peca` por comando explícito.
+  `oficina.py` determinístico, `mcp_oficina.py` MCP local isolado sem banco,
+  detalhe em `docs/MISSAO-P6-P8.md`.
+- Formulários da Oficina usam a mesma proteção de clique duplicado
+  (`protegerFormulario`); servidor devolve 409 para plano repetido.
+- Calendário segue não aprovado; rascunhos da Oficina nascem sem data,
+  exportação só após aprovação individual do Andre. Marca d'água em zona
+  segura e CRECI só por comando explícito preservados.
+- Prova mobile da Oficina em `../auditoria-visual-oficina/` (rodada 1) e
+  `../auditoria-visual-oficina-r2/` (rodada 2): Oficina e Criar/templates em
+  360/390/430, sem rolagem horizontal; 70 testes locais OK.

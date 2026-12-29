@@ -29,7 +29,11 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Lock
 from urllib.parse import parse_qs, urlencode, urlparse
+
+import oficina
+import carrossel
 
 BASE = Path(__file__).parent
 STATIC = BASE / "static"
@@ -433,6 +437,11 @@ def avaliar_compliance(peca, ativos_estado=None):
     """Bloqueios duros da Agência 360; score é heurística, nunca previsão."""
     bloqueios, alertas = [], []
     texto = _texto_peca(peca)
+    if peca.get("origem") in ("oficina", "texto-exato"):
+        if "creci" in re.sub(r"[\W_]", "", texto.casefold()) and peca.get("creci_na_peca") is not True:
+            bloqueios.append("Registro profissional exige comando explícito.")
+        if re.search(r"sem análise|crédito certo|aprovação imediata|100% de aprovação", texto, re.I):
+            bloqueios.append("Reveja a promessa de crédito ou aprovação.")
     if _PROMESSA.search(texto):
         bloqueios.append("Promessa de aprovação, resultado ou viralização. Reformular sem garantia.")
     if _NUMERO_FINANCEIRO.search(texto) and not (
@@ -587,6 +596,8 @@ def arte_pagina_svg(peca, indice):
     paginas = peca.get("paginas") or [{"titulo": peca.get("titulo", ""), "texto": peca.get("legenda", "")}]
     if not 0 <= indice < len(paginas):
         raise IndexError("Página de arte não encontrada.")
+    if str((peca.get("arte") or {}).get("modelo")) in carrossel.MODELOS:
+        return carrossel.svg(peca, indice)
     pagina = paginas[indice]
     arte = peca.get("arte") or {}
     # Cor livre por página/tema; a identidade da interface não trava a peça.
@@ -822,6 +833,7 @@ def normalizar_conversa(original):
                       "de": _txt(indicacao.get("de"), 120)},
         "modo": modo if modo in ("presencial", "faceless") else "desconhecido",
         "duplicado_de": _txt(c.get("duplicado_de"), 60),
+        "chave_idempotencia": _txt(c.get("chave_idempotencia"), 80),
         "historico": c.get("historico") if isinstance(c.get("historico"), list) else [],
         "criado_em": _txt(c.get("criado_em"), 30),
         "atualizado_em": _txt(c.get("atualizado_em"), 30),
@@ -1314,6 +1326,9 @@ def status_persistencia():
 
 
 class App(BaseHTTPRequestHandler):
+    # O estado inteiro é um único documento compartilhado pelas threads HTTP.
+    _escrita = Lock()
+
     def log_message(self, *a):
         pass
 
@@ -1327,7 +1342,7 @@ class App(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-                         "img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+                         "media-src 'self' blob:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -1490,6 +1505,8 @@ class App(BaseHTTPRequestHandler):
                                "aviso_infraestrutura": st["aviso"],
                                "schema_versao": st.get("schema_versao"),
                                "limites_ativos": banco().uso_miniaturas() if st["ok"] else None,
+                               "modelos": carrossel.MODELOS, "kit_padrao": carrossel.PADRAO,
+                               "revisao_bio": oficina.revisar(estado.get("oficina", {}).get("bio", "")),
                                "resultados": indicadores(estado),
                                "calendario": {"aprovado": False,
                                               "itens": calendario_itens(estado),
@@ -1523,8 +1540,48 @@ class App(BaseHTTPRequestHandler):
         st = status_persistencia()
         if not st["ok"]:
             return self.reply({"error": st["aviso"], "infraestrutura_pendente": True}, 503)
+        with self._escrita:
+            return self._post_estado(path, d)
+
+    def _post_estado(self, path, d):
         estado = normalizar_estado(banco().get("estado", estado_padrao()))
-        if path == "/api/pecas":
+        if path == "/api/oficina/analisar":
+            try:
+                fonte = d.get("referencia") if isinstance(d, dict) else None
+                leitura = oficina.analisar(fonte)
+            except ValueError as erro:
+                return self.reply({"error": str(erro)}, 400)
+            for nome, texto in (("fonte", fonte), ("adaptacao", leitura["proposta"])):
+                leitura[nome] = avaliar_compliance({"origem": "oficina", "roteiro": texto})["bloqueios"]
+            return self.reply(leitura)
+        if path == "/api/oficina/exato":
+            try:
+                peca = oficina.exato(d)
+            except ValueError as erro:
+                return self.reply({"error": str(erro)}, 400)
+            estado.setdefault("oficina", {}).update(kit=peca["arte"]["kit"], modelo=peca["arte"]["modelo"])
+            estado["pecas"].append(dict(peca, id=secrets.token_hex(6)))
+            estado = normalizar_estado(estado)
+        elif path == "/api/oficina/plano":
+            try:
+                marca = oficina.memoria(d)
+            except ValueError as erro:
+                return self.reply({"error": str(erro)}, 400)
+            if marca == estado.get("ultimo_plano", estado.get("oficina")):
+                return self.reply({"error": "Plano já criado. Ajuste o tema para outra rodada."}, 409)
+            propostas = oficina.planejar(marca)
+            if marca["modelo"] in carrossel.MODELOS:
+                try:
+                    for proposta in propostas:
+                        oficina.conferir_paginas(proposta)
+                except ValueError as erro:
+                    return self.reply({"error": str(erro)}, 400)
+            estado["ultimo_plano"] = marca
+            estado["oficina"] = marca
+            for proposta in propostas:
+                estado["pecas"].append(dict(proposta, id=secrets.token_hex(6)))
+            estado = normalizar_estado(estado)
+        elif path == "/api/pecas":
             peca = {"id": secrets.token_hex(6), "titulo": str(d.get("titulo", ""))[:200],
                     "origem": str(d.get("origem", "manual"))[:60],
                     "formato": str(d.get("formato", "Não informado"))[:40] or "Não informado",
@@ -1559,6 +1616,11 @@ class App(BaseHTTPRequestHandler):
                     "historico": []}
             if not peca["titulo"]:
                 return self.reply({"error": "Título obrigatório."}, 400)
+            if str(peca["arte"].get("modelo")) in carrossel.MODELOS:
+                try:
+                    oficina.conferir_paginas(peca)
+                except ValueError as erro:
+                    return self.reply({"error": str(erro)}, 400)
             estado["pecas"].append(peca)
         elif path == "/api/estudio/p2-001":
             if not any(x["id"] == "p2-001" for x in estado["pecas"]):
@@ -1596,6 +1658,10 @@ class App(BaseHTTPRequestHandler):
                 try:
                     if not isinstance(item, dict):
                         raise ValueError("Item inválido.")
+                    if d.get("retomada"):
+                        ativo_id = _id_ativo(b"", nome[:180])
+                        if any(a.get("id") == ativo_id for a in estado["ativos"]):
+                            raise ValueError("Nome já sincronizado. Recarregue e confira o arquivo.")
                     metadados, atualizado = sincronizar_ativo(banco(), estado, item)
                     resultados.append({"arquivo": nome, "id": metadados["id"],
                                        "atualizado": atualizado,
@@ -1625,6 +1691,14 @@ class App(BaseHTTPRequestHandler):
                           "marca_dagua", "creci_na_peca"}
             substancial = {"titulo", "cta", "legenda", "roteiro", "paginas", "arte", "copy",
                            "ativos_vinculados", "marca_dagua", "creci_na_peca"}
+            arte_nova = campos.get("arte", peca.get("arte"))
+            if not isinstance(arte_nova, dict):
+                return self.reply({"error": "Arte inválida."}, 400)
+            if any(str(a.get("modelo")) in carrossel.MODELOS for a in (peca["arte"], arte_nova)):
+                try:
+                    oficina.conferir_paginas({**peca, **campos})
+                except ValueError as erro:
+                    return self.reply({"error": str(erro)}, 400)
             mudou_substancial = any(k in campos and campos[k] != peca.get(k) for k in substancial)
             snapshot = {k: peca.get(k) for k in permitidos | {"versao", "status"}}
             peca.setdefault("historico", []).append(snapshot)
@@ -1707,10 +1781,22 @@ class App(BaseHTTPRequestHandler):
             return self.reply({"ok": True, "pacote": pacote,
                                "regra": "Exportar só peça aprovada pelo Andre, com manifesto. Nada foi publicado."})
         elif path in ("/api/conversas", "/api/conversas/teste"):
+            eh_teste = path.endswith("/teste")
+            chave = _txt(d.get("chave_idempotencia"), 80)
+            if eh_teste:
+                # Clique duplicado/outra aba: um único teste CRM canônico por
+                # chave; sem chave, o mesmo teste marcado não duplica.
+                existente = next((c for c in estado["conversas"] if c.get("teste") and (
+                    (chave and c.get("chave_idempotencia") == chave) or
+                    (not chave and c.get("palavra_chave") == "TESTE" and
+                     "Fluxo CRM" in str(c.get("nome", ""))))), None)
+                if existente:
+                    return self.reply({"ok": True, "estado": estado,
+                                       "conversa": existente,
+                                       "duplicado_evitado": True})
             try:
                 conversa = criar_conversa(
-                    d, email_da_sessao(self._token()),
-                    teste=path.endswith("/teste"))
+                    d, email_da_sessao(self._token()), teste=eh_teste)
             except ValueError as exc:
                 return self.reply({"error": str(exc)}, 400)
             estado["conversas"].append(conversa)
