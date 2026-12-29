@@ -3,6 +3,7 @@ import json
 import sys
 
 import oficina
+import carrossel
 
 FERRAMENTAS = [
     {"name": "planejar", "description": "Preparar três rascunhos sem salvar ou aprovar.",
@@ -15,7 +16,11 @@ FERRAMENTAS = [
                      "required": ["bio"], "additionalProperties": False}},
 ]
 FERRAMENTAS[0]["inputSchema"]["properties"]["tom"]["enum"] = ["direto", "acolhedor"]
-FERRAMENTAS[0]["inputSchema"]["properties"]["modelo"]["enum"] = ["guia", "pergunta"]
+FERRAMENTAS[0]["inputSchema"]["properties"]["modelo"]["enum"] = ["guia", "pergunta", *carrossel.MODELOS]
+
+
+FERRAMENTAS.append({"name": "modelos", "description": "Consultar modelos e ajustes locais.",
+                    "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}})
 
 
 def responder(msg):
@@ -40,10 +45,12 @@ def responder(msg):
     elif metodo == "tools/list":
         resultado = {"tools": FERRAMENTAS}
     elif metodo == "tools/call":
-        args = params.get("arguments")
+        args = params.get("arguments", {})
         nome = params.get("name")
         try:
-            if nome == "planejar":
+            if nome == "modelos" and args == {}:
+                dados = dict(modelos=carrossel.MODELOS, ajustes=carrossel.OPCOES)
+            elif nome == "planejar":
                 dados = oficina.planejar(oficina.memoria(args))
             elif (nome == "revisar" and isinstance(args, dict) and set(args) == {"bio"}
                   and isinstance(args["bio"], str) and len(args["bio"]) <= 320):

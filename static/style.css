@@ -197,3 +197,11 @@ details{margin-top:.8rem}summary{cursor:pointer;font-weight:700;min-height:44px}
 .alertas ul,.ok-box ul{margin:.4rem 0;padding-left:1.2rem}
 .kpi span{overflow-wrap:anywhere}
 @media(max-width:430px){.filtros>*{flex-basis:100%}.kpi-grade{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+
+#kit{min-width:0;margin:1rem 0;border:1px solid var(--linha);border-radius:12px;
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr));gap:10px}
+#kit p,#kit legend{grid-column:1/-1}
+#kit input[type=color]{padding:3px;height:44px;cursor:pointer}
+#plano summary,[data-painel=oficina] summary{cursor:pointer;padding:12px 0;font-weight:700}
+[data-edicao] input[type=checkbox]{width:auto}
+[data-painel=oficina] .card{overflow-wrap:anywhere}

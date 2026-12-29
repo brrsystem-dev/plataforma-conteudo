@@ -45,3 +45,27 @@ Um pacote aditivo. Neon mantém schema 3, JSON na chave estado, compatível com 
 - Para usar MCP, configurar cliente local para iniciar python mcp_oficina.py na raiz via stdio. Versão 2025-06-18. Descobrir com tools/list. Chamar planejar com tema, publico, tom direto ou acolhedor e modelo guia ou pergunta. Chamar revisar com bio. O retorno é texto JSON. Sem acesso à sessão ou persistência e sem registro automático no cliente.
 - Validação reproduzível na raiz com python -m unittest discover -s tests -v e node --check static/app.js. Base 78 aprovados e 1 ignorado. Com tests/test_oficina.py e acréscimo em tests/test_p3_p4_p5.py, 82 aprovados e 1 ignorado (test_skill_cobre_cenarios, skill fora do pacote). HTTP com SQLite temporário e sessão de teste, MCP por subprocesso. Chromium local 390 × 850 com WebM sintético de 3 s, criação, rejeição de fim maior que a duração, pausa do trecho e abertura da arte. Prévia por timeupdate, sem precisão de quadro.
 - Antes de liberar, conferir backup privado restaurável, validar homologação isolada com Postgres e OAuth de teste, conferir dimensões reais da arte e cronometrar a sessão com André. Após aprovação explícita, um único deploy da revisão aceita, verificar healthz, login, Oficina, Biblioteca e CRM. Se houver regressão, voltar à versão anterior preservando banco e backup. Não restaurar dados automaticamente. Nenhuma dessas operações de produção foi executada.
+## Rodada 2 • Oficina e kit de marca
+
+Expansão incremental de 5c7fdfa na mesma branch para revisão de André. Manter em rascunho. Sem merge ou deploy.
+
+### Alterações
+- P6 em carrossel.py, oficina.py e app.py. Oito modelos originais com sequências e grafismos diferentes, além de Guia e Pergunta da rodada 1. SVG tipográfico 1080 × 1350, faixa de assinatura separada e registro profissional somente por comando. Kit com três cores, tamanho máximo, entrelinha, alinhamento, contraste e posição. Cópia dos ajustes por peça. Um roteiro por etapa do funil.
+- static/app.js e static/style.css. Texto exato independente, edição dos rascunhos, referências TXT ou coladas, análise local opcional de luminosidade de PNG/JPEG e sugestão separada com verificação de compliance. P7 adiciona marcação de início e fim pelo cursor do vídeo e orientações para a bio. P8 ordena bloqueios, revisão e aprovadas na fila manual.
+- mcp_oficina.py oferece modelos, planejar e revisar via stdio, sem acesso ao banco. Nenhuma nova dependência, conexão social ou alteração do calendário.
+
+### Evidências
+- Base da rodada 1 com 82 aprovados e 1 ignorado. Rodada 2 com 90 testes, 89 aprovados, zero falhas e 1 ignorado (test_skill_cobre_cenarios, skill fora do pacote). Comandos na raiz `python -m unittest discover -s tests -v`, `node --check static/app.js` e `git diff --check`.
+- tests/test_oficina.py percorre os oito modelos e as páginas dos três roteiros, compara SVGs repetidos e verifica texto, ajustes, assinatura, funil, referência e catálogo MCP. tests/test_p3_p4_p5.py cobre autenticação, CSRF, persistência, bloqueio de promessa, exportação literal e invalidação da aprovação ao mudar a cor.
+- Chromium 390 × 850 em SQLite temporário. Referência TXT com promessa detectada, PNG escuro sintético, ausência de rolagem horizontal, plano Lista, edição, prévia WebM com intervalo inválido e pausa, criação de arte exata. Sem contato com produção.
+
+### Limites
+A leitura de texto e bio usa regras e sugestões editoriais fixas. A imagem é avaliada no navegador por brilho e variação, sem OCR ou interpretação semântica. Não há garantia de originalidade ou conformidade jurídica automática. Revisão humana obrigatória. Prévia de vídeo sem render final, MCP sem dados privados e meta de 30 minutos ainda sem cronometragem com André. Neon, OAuth real e validação direta das fontes públicas continuam pendentes.
+
+### Como conferir antes de aprovar
+
+1. Em Oficina, escolher Capa forte, Lista de verificação, Mito e realidade, Passo a passo, Comparativo, Prova documental, Bastidores ou Convite à ação. Prova orienta a buscar evidências, sem inventar depoimentos.
+2. Ajustar o kit e preencher tema e público. Importar TXT de até 2.000 caracteres ou colar a referência e escolher Analisar. O texto passa pelo servidor da plataforma e acompanha os rascunhos como referência. Usar apenas material autorizado sem dados pessoais. A imagem opcional de até 4 MB fica no navegador. Conferir a sugestão antes de aproveitar qualquer ideia.
+3. Criar o plano por POST /api/oficina/plano. A memória fica em estado.oficina e a comparação com o último plano evita repetição imediata. O kit da peça fica em arte.kit. A sequência é topo (orçamento), meio (trajeto), fundo (visita). A fila prioriza risco, por isso a ordem visual pode diferir do funil.
+4. Para arte literal, abrir Texto exato e preencher uma a dez caixas, cada uma com até 400 caracteres. POST /api/oficina/exato usa o grafismo do modelo e somente o texto informado, além da assinatura. Quebras visuais e redução de fonte são automáticas. Textos que excedem a área são recusados. A descrição SVG conserva o original. Conferir emojis, fontes e contraste livre no dispositivo de destino.
+5. Em Editar roteiro e páginas, selecionar Aplicar ajustes atuais do kit para a peça desejada. Alterações em peças não afetam as outras. Na fila, usar Revisar peça e conferir compliance. A exportação segue exigindo aprovação. POST /api/oficina/analisar apenas devolve diagnóstico e sugestão, sem salvar, aprovar ou publicar.

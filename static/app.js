@@ -853,8 +853,10 @@ document.addEventListener("click", async e => {
 function renderOficina() {
   const painel = $("[data-painel=oficina]");
   const m = D.estado.oficina || {};
+  const kit = m.kit || D.kit_padrao;
+  const prioridade = p => p.compliance?.bloqueios?.length ? 0 : aprovada(p) ? 2 : 1;
   const fila = D.estado.pecas.filter(p => !p.teste &&
-    ["rascunho", "aprovada"].includes(p.status)).reverse();
+    ["rascunho", "aprovada"].includes(p.status)).reverse().sort((a, b) => prioridade(a) - prioridade(b));
   const anterior = $("video", painel);
   if (anterior?.src) URL.revokeObjectURL(anterior.src);
   painel.innerHTML = `
@@ -868,10 +870,32 @@ function renderOficina() {
       <label>Tom<select name="tom"><option value="direto">Direto</option><option value="acolhedor">Acolhedor</option></select></label>
       <label>Bio pública para análise<textarea name="bio" maxlength="320">${esc(m.bio)}</textarea></label>
       <label>Tema da semana<input name="tema" required maxlength="64" value="${esc(m.tema)}" placeholder="Primeiro apartamento em São Paulo"></label>
-      <label>Modelo<select name="modelo"><option value="guia">Guia · 4 páginas</option><option value="pergunta">Pergunta · 3 páginas</option></select></label>
+      <label>Modelo<select name="modelo">${Object.entries(D.modelos).map(([id, nome]) =>
+        `<option value="${esc(id)}">${esc(nome)}</option>`).join("")}<option value="guia">Guia · 4 páginas</option><option value="pergunta">Pergunta · 3 páginas</option></select></label>
+      <fieldset id="kit"><legend>Kit de marca · oito modelos novos</legend>
+        <p>Guia e Pergunta preservam o estilo anterior.</p>
+        ${[["fundo","Fundo"],["texto","Texto"],["destaque","Destaque"]].map(([k,n]) =>
+          `<label>${n}<input type="color" data-kit="${k}" value="${esc(kit[k])}"></label>`).join("")}
+        ${[["tamanho","Tamanho máximo (px)",[48,60,72]],["espaco","Entrelinha (%)",[110,125,140]],
+          ["alinhamento","Alinhamento",["start","middle","end"],["Esquerda","Centro","Direita"]],
+          ["contraste","Contraste",["livre","alto"],["Cor escolhida","Alto · preto ou branco"]],
+          ["posicao","Marca no rodapé",["left","right"],["Esquerda","Direita"]]].map(([k,n,op,labels]) =>
+          `<label>${n}<select data-kit="${k}">${op.map((v,i) =>
+            `<option value="${v}" ${String(v)===kit[k]?"selected":""}>${labels?.[i] || v}</option>`).join("")}</select></label>`).join("")}
+      </fieldset>
       <label>Referências · uma por linha, sem dados pessoais<textarea name="referencias" maxlength="2000">${esc(m.referencias)}</textarea></label>
       <label>Importar notas .txt (substitui o campo)<input id="notas" type="file" accept=".txt"></label>
-      <button class="primario">Salvar e criar 3 rascunhos</button>
+      <label>Referência visual local · PNG ou JPEG até 4 MB<input id="amostra" type="file" accept="image/png,image/jpeg"></label>
+      <p id="visual" role="status"></p>
+      <button class="primario">Criar topo, meio e fundo</button>
+      <button type="button" id="analisar">Analisar referência</button>
+      <p id="leitura" style="white-space:pre-line" role="status"></p>
+      <details id="literal"><summary>Texto exato · arte independente</summary>
+        <p>Use um dos oito modelos novos. Uma caixa por página, sem sugestões na arte. A fonte diminui para caber.</p>
+        <div id="folhas"></div>
+        <button type="button" id="mais">Adicionar página</button>
+        <button type="button" id="exato">Criar arte exata</button>
+      </details>
       <p role="status" id="retorno"></p>
     </form>
     <div>
@@ -884,6 +908,8 @@ function renderOficina() {
         <video style="width:100%;max-height:300px" controls playsinline></video>
         <label>Início em segundos<input type="number" id="inicio" min="0" step="any" value="0"></label>
         <label>Fim em segundos<input type="number" id="fim" min="0" step="any"></label>
+        <button id="marcar-a">Início aqui</button>
+        <button id="marcar-b">Fim aqui</button>
         <button id="trecho" disabled>Reproduzir trecho</button>
         <p role="status" id="aviso-video"></p>
       </article>
@@ -893,34 +919,79 @@ function renderOficina() {
     ${fila.map(p => {
       const ajustes = [...(p.compliance?.bloqueios || []), ...(p.compliance?.alertas || [])];
       if (!p.cta) ajustes.push("Defina uma palavra para rastrear a conversa.");
-      return `<article class="card"><p class="eyebrow">${aprovada(p) ?
-        "Aprovada · conferir exportação" : "Em produção"}</p><h3>${esc(p.titulo)}</h3>
+      return `<article class="card"><p class="eyebrow">${["1 · Corrigir bloqueios", "2 · Revisar", "3 · Aprovada para exportação"][prioridade(p)]}
+        ${esc(p.estrategia?.funil || "")}</p><h3>${esc(p.titulo)}</h3>
         <p>${esc(ajustes.join(" ") || "Confira se o gancho leva à chamada final.")}</p>
-        ${p.origem === "oficina" && !aprovada(p) ? `<details><summary>Editar roteiro e páginas</summary>
+        ${["oficina","texto-exato"].includes(p.origem) && !aprovada(p) ? `<details><summary>Editar roteiro e páginas</summary>
           <form data-edicao="${esc(p.id)}">
-            <label>Roteiro<textarea required rows="6" name="roteiro" maxlength="8000">${esc(p.roteiro)}</textarea></label>
-            ${p.paginas.map((pg, i) => `<label>Página ${i+1}<input required name="titulo${i}" maxlength="90" value="${esc(pg.titulo)}">
-              <textarea name="texto${i}" required maxlength="250">${esc(pg.texto)}</textarea></label>`).join("")}
+            ${p.origem === "oficina" ? `<label>Roteiro<textarea required rows="6" name="roteiro" maxlength="8000">${esc(p.roteiro)}</textarea></label>` : ""}
+            ${p.paginas.map((pg, i) => `<label>Página ${i+1}${p.origem === "oficina" ? `<input required name="titulo${i}" maxlength="90" value="${esc(pg.titulo)}">` : ""}
+              <textarea name="texto${i}" required maxlength="400"></textarea></label>`).join("")}
+            ${p.arte?.kit ? '<label><input name="aplicar" type="checkbox"> Aplicar ajustes atuais do kit</label>' : ""}
             <button>Salvar nova versão</button>
           </form></details>` : ""}
         <button data-detalhe="${esc(p.id)}">Revisar peça</button></article>`;
     }).join("") || "<p>Crie seu primeiro plano acima.</p>"}`;
   for (const editor of $$("[data-edicao]", painel)) {
+    const p = fila.find(item => item.id === editor.dataset.edicao);
+    p.paginas.forEach((pg, i) => { editor.elements["texto" + i].value = pg.texto; });
     editor.onsubmit = async e => {
       e.preventDefault();
-      const p = fila.find(item => item.id === editor.dataset.edicao);
       const f = new FormData(editor);
       const paginas = p.paginas.map((pg, i) => ({ ...pg,
-        titulo: f.get("titulo" + i), texto: f.get("texto" + i) }));
+        titulo: f.get("titulo" + i) ?? "", texto: f.get("texto" + i) }));
+      const campos = { paginas };
+      if (p.origem === "oficina") campos.roteiro = f.get("roteiro");
+      else campos.titulo = paginas[0].texto.trim().split("\n")[0].slice(0, 80);
+      if (f.has("aplicar")) campos.arte = { ...p.arte, kit: lerKit() };
       try {
-        await api("/api/pecas/atualizar", { id: p.id, campos: { roteiro: f.get("roteiro"), paginas } });
+        await api("/api/pecas/atualizar", { id: p.id, campos });
         await recarregarEstado();
       } catch (erro) { mostrarErro(erro.message); }
     };
   }
   const form = $("#plano");
   form.elements.tom.value = m.tom || "direto";
-  form.elements.modelo.value = m.modelo || "guia";
+  form.elements.modelo.value = m.modelo || "capa";
+  const lerKit = () => Object.fromEntries($$("[data-kit]", form).map(el => [el.dataset.kit, el.value]));
+  const folha = () => {
+    if ($$("#folhas textarea").length >= 10) return;
+    const label = document.createElement("label");
+    label.innerHTML = `Página <textarea maxlength="400" rows="4"></textarea><button type="button">Remover</button>`;
+    $("button", label).onclick = () => label.remove();
+    $("#folhas").append(label);
+  };
+  folha();
+  $("#mais").onclick = folha;
+  $("#exato").onclick = async e => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    try {
+      const textos = $$("#folhas textarea").map(t => t.value);
+      const j = await api("/api/oficina/exato", { textos, kit: lerKit(), modelo: form.elements.modelo.value });
+      detalheId = j.estado.pecas.at(-1).id;
+      await recarregarEstado();
+      abrirAba("criar");
+    } catch (erro) { $("#retorno").textContent = erro.message; }
+    finally { b.disabled = false; }
+  };
+  const analisar = async () => {
+    const leitura = $("#leitura");
+    try {
+      const j = await api("/api/oficina/analisar", { referencia: form.elements.referencias.value });
+      leitura.textContent = [j.gancho, j.estrutura, "Visual inferido do texto • " + j.visual,
+        "Fonte • " + (j.fonte.join(" ") || "sem bloqueio detectado"),
+        "Sugestão independente • " + j.proposta,
+        "Adaptação • " + (j.adaptacao.join(" ") || "revisar antes de usar")].join("\n");
+    } catch (erro) { leitura.textContent = erro.message; }
+  };
+  $("#analisar").onclick = analisar;
+  $("#amostra").onchange = async e => {
+    const arquivo = e.target.files[0], saida = $("#visual");
+    if (!arquivo) return;
+    try { saida.textContent = await lerAmostra(arquivo); }
+    catch { saida.textContent = "Escolha uma imagem PNG ou JPEG válida de até 4 MB."; }
+  };
   $("#notas").onchange = async e => {
     const f = e.target.files[0];
     if (!f) return;
@@ -930,18 +1001,45 @@ function renderOficina() {
       return;
     }
     form.elements.referencias.value = notas;
+    await analisar();
   };
   form.onsubmit = async e => {
     e.preventDefault();
     $("button", form).disabled = true;
     try {
-      await api("/api/oficina/plano", Object.fromEntries(new FormData(form)));
+      await api("/api/oficina/plano", { ...Object.fromEntries(new FormData(form)), kit: lerKit() });
       await recarregarEstado();
       $("#retorno").textContent = "Três rascunhos na fila manual.";
     } catch (erro) { $("#retorno").textContent = erro.message; }
     finally { $("button", form).disabled = false; }
   };
   configurarTrecho($("video", painel));
+}
+
+async function lerAmostra(arquivo) {
+  if (!["image/png","image/jpeg"].includes(arquivo.type) || arquivo.size > 4000000) {
+    throw new Error("Imagem incompatível");
+  }
+  const imagem = await createImageBitmap(arquivo, { resizeWidth: 48, resizeHeight: 48 });
+  const tela = document.createElement("canvas");
+  tela.width = tela.height = 48;
+  const ctx = tela.getContext("2d");
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, 48, 48);
+  ctx.drawImage(imagem, 0, 0);
+  imagem.close();
+  const rgba = ctx.getImageData(0, 0, 48, 48).data;
+  let soma = 0, quadrados = 0;
+  for (let i = 0; i < rgba.length; i += 4) {
+    const luz = (299 * rgba[i] + 587 * rgba[i+1] + 114 * rgba[i+2]) / 1000;
+    soma += luz;
+    quadrados += luz * luz;
+  }
+  const media = soma / (48 * 48);
+  const variacao = quadrados / (48 * 48) - media * media;
+  return (media < 128 ? "Imagem escura. " : "Imagem clara. ") +
+    (variacao < 1600 ? "Pouca variação de luz. Experimente alto contraste no kit." :
+      "Variação forte de luz. Prefira um fundo sólido com uma ideia por página.");
 }
 
 function configurarTrecho(video) {
@@ -956,6 +1054,8 @@ function configurarTrecho(video) {
     aviso.textContent = "";
     video.src = URL.createObjectURL(f);
   };
+  $("#marcar-a").onclick = () => { $("#inicio").value = video.currentTime; };
+  $("#marcar-b").onclick = () => { $("#fim").value = video.currentTime; };
   video.onerror = () => { aviso.textContent = "Formato indisponível neste navegador."; };
   video.onloadedmetadata = () => {
     $("#inicio").value = 0;

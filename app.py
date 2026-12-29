@@ -32,6 +32,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
 import oficina
+import carrossel
 
 BASE = Path(__file__).parent
 STATIC = BASE / "static"
@@ -435,6 +436,11 @@ def avaliar_compliance(peca, ativos_estado=None):
     """Bloqueios duros da Agência 360; score é heurística, nunca previsão."""
     bloqueios, alertas = [], []
     texto = _texto_peca(peca)
+    if peca.get("origem") in ("oficina", "texto-exato"):
+        if "creci" in re.sub(r"[\W_]", "", texto.casefold()) and peca.get("creci_na_peca") is not True:
+            bloqueios.append("Registro profissional exige comando explícito.")
+        if re.search(r"sem análise|crédito certo|aprovação imediata|100% de aprovação", texto, re.I):
+            bloqueios.append("Reveja a promessa de crédito ou aprovação.")
     if _PROMESSA.search(texto):
         bloqueios.append("Promessa de aprovação, resultado ou viralização. Reformular sem garantia.")
     if _NUMERO_FINANCEIRO.search(texto) and not (
@@ -589,6 +595,8 @@ def arte_pagina_svg(peca, indice):
     paginas = peca.get("paginas") or [{"titulo": peca.get("titulo", ""), "texto": peca.get("legenda", "")}]
     if not 0 <= indice < len(paginas):
         raise IndexError("Página de arte não encontrada.")
+    if str((peca.get("arte") or {}).get("modelo")) in carrossel.MODELOS:
+        return carrossel.svg(peca, indice)
     pagina = paginas[indice]
     arte = peca.get("arte") or {}
     # Cor livre por página/tema; a identidade da interface não trava a peça.
@@ -1492,6 +1500,7 @@ class App(BaseHTTPRequestHandler):
                                "aviso_infraestrutura": st["aviso"],
                                "schema_versao": st.get("schema_versao"),
                                "limites_ativos": banco().uso_miniaturas() if st["ok"] else None,
+                               "modelos": carrossel.MODELOS, "kit_padrao": carrossel.PADRAO,
                                "revisao_bio": oficina.revisar(estado.get("oficina", {}).get("bio", "")),
                                "resultados": indicadores(estado),
                                "calendario": {"aprovado": False,
@@ -1527,15 +1536,40 @@ class App(BaseHTTPRequestHandler):
         if not st["ok"]:
             return self.reply({"error": st["aviso"], "infraestrutura_pendente": True}, 503)
         estado = normalizar_estado(banco().get("estado", estado_padrao()))
-        if path == "/api/oficina/plano":
+        if path == "/api/oficina/analisar":
+            try:
+                fonte = d.get("referencia") if isinstance(d, dict) else None
+                leitura = oficina.analisar(fonte)
+            except ValueError as erro:
+                return self.reply({"error": str(erro)}, 400)
+            for nome, texto in (("fonte", fonte), ("adaptacao", leitura["proposta"])):
+                leitura[nome] = avaliar_compliance({"origem": "oficina", "roteiro": texto})["bloqueios"]
+            return self.reply(leitura)
+        if path == "/api/oficina/exato":
+            try:
+                peca = oficina.exato(d)
+            except ValueError as erro:
+                return self.reply({"error": str(erro)}, 400)
+            estado.setdefault("oficina", {}).update(kit=peca["arte"]["kit"], modelo=peca["arte"]["modelo"])
+            estado["pecas"].append(dict(peca, id=secrets.token_hex(6)))
+            estado = normalizar_estado(estado)
+        elif path == "/api/oficina/plano":
             try:
                 marca = oficina.memoria(d)
             except ValueError as erro:
                 return self.reply({"error": str(erro)}, 400)
-            if marca == estado.get("oficina"):
+            if marca == estado.get("ultimo_plano", estado.get("oficina")):
                 return self.reply({"error": "Plano já criado. Ajuste o tema para outra rodada."}, 409)
+            propostas = oficina.planejar(marca)
+            if marca["modelo"] in carrossel.MODELOS:
+                try:
+                    for proposta in propostas:
+                        oficina.conferir_paginas(proposta)
+                except ValueError as erro:
+                    return self.reply({"error": str(erro)}, 400)
+            estado["ultimo_plano"] = marca
             estado["oficina"] = marca
-            for proposta in oficina.planejar(marca):
+            for proposta in propostas:
                 estado["pecas"].append(dict(proposta, id=secrets.token_hex(6)))
             estado = normalizar_estado(estado)
         elif path == "/api/pecas":
@@ -1573,6 +1607,11 @@ class App(BaseHTTPRequestHandler):
                     "historico": []}
             if not peca["titulo"]:
                 return self.reply({"error": "Título obrigatório."}, 400)
+            if str(peca["arte"].get("modelo")) in carrossel.MODELOS:
+                try:
+                    oficina.conferir_paginas(peca)
+                except ValueError as erro:
+                    return self.reply({"error": str(erro)}, 400)
             estado["pecas"].append(peca)
         elif path == "/api/estudio/p2-001":
             if not any(x["id"] == "p2-001" for x in estado["pecas"]):
@@ -1639,6 +1678,14 @@ class App(BaseHTTPRequestHandler):
                           "marca_dagua", "creci_na_peca"}
             substancial = {"titulo", "cta", "legenda", "roteiro", "paginas", "arte", "copy",
                            "ativos_vinculados", "marca_dagua", "creci_na_peca"}
+            arte_nova = campos.get("arte", peca.get("arte"))
+            if not isinstance(arte_nova, dict):
+                return self.reply({"error": "Arte inválida."}, 400)
+            if any(str(a.get("modelo")) in carrossel.MODELOS for a in (peca["arte"], arte_nova)):
+                try:
+                    oficina.conferir_paginas({**peca, **campos})
+                except ValueError as erro:
+                    return self.reply({"error": str(erro)}, 400)
             mudou_substancial = any(k in campos and campos[k] != peca.get(k) for k in substancial)
             snapshot = {k: peca.get(k) for k in permitidos | {"versao", "status"}}
             peca.setdefault("historico", []).append(snapshot)
