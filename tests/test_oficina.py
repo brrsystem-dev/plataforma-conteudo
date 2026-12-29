@@ -7,7 +7,7 @@ from pathlib import Path
 import oficina
 
 PLANO = dict(tema="Apartamento em São Paulo", publico="Primeiro imóvel",
-             tom="direto", modelo="guia", referencias="Nota A\nNota B")
+             tom="direto", modelo="guia", quantidade="3", referencias="Nota A\nNota B")
 
 
 class TestOficina(unittest.TestCase):

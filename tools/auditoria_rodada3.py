@@ -105,6 +105,7 @@ def auditar(pw, db):
         page.click("[data-aba=oficina]")
         page.fill("#plano [name=tema]", "Primeiro imóvel")
         page.fill("[data-kit=fundo]", "#345678")
+        page.select_option("#plano [name=quantidade]", "3")
         duplo("#plano button.primario")
         page.wait_for_selector("#retorno:not(:empty)")
         conferir("Gerar uma vez, três rascunhos", posts["/api/oficina/plano"] == 1 and len(estado()["pecas"]) == 4)

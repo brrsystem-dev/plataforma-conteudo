@@ -256,3 +256,8 @@ button.ocupado::after{content:"";display:inline-block;width:.72em;height:.72em;
 [data-preparo] input[type=checkbox]{width:auto}
 [data-preparo] output,#salvo-local{display:block;padding:.65rem;background:var(--salvia);border-radius:10px}
 #armazenamento summary{cursor:pointer;font-weight:700}
+/* Rodada 6 uso: galeria paginada e falha de miniatura visível */
+.miniatura-falha{outline:2px dashed var(--ambar,#E7B746);opacity:.55}
+.paginacao{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;margin:.75rem 0}
+.paginacao button{min-height:44px}
+@media (max-width:480px){.paginacao button{flex:1}.paginacao .meta{order:-1;width:100%}}

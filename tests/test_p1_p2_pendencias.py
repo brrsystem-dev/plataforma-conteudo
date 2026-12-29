@@ -158,6 +158,7 @@ class TestHttpPendencias(unittest.TestCase):
         self.assertEqual(self.req("GET", rota, auth=False)[0], 401)
         status, headers, data = self.req("GET", rota)
         self.assertEqual(status, 200)
+        self.assertEqual(headers["Cache-Control"], "no-store")
         self.assertEqual(headers["Content-Type"], "image/webp")
         self.assertTrue(data[:4] == b"RIFF" and data[8:12] == b"WEBP")
         # Rota placeholder conhecida também exige login.

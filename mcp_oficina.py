@@ -9,7 +9,7 @@ import oficina
 import carrossel
 
 FERRAMENTAS = [
-    {"name": "planejar", "description": "Preparar três rascunhos sem salvar ou aprovar.",
+    {"name": "planejar", "description": "Preparar 1 rascunho por padrão ou 3 com quantidade='3', sem salvar ou aprovar.",
      "inputSchema": {"type": "object", "additionalProperties": False,
                      "properties": {k: {"type": "string", "maxLength": v}
                                     for k, v in oficina.LIMITES.items()},

@@ -465,6 +465,8 @@ function renderImagens() {
   const cats = [...new Set(g.map(x => x.categoria))];
   const limites = D.limites_ativos || {};
   const capacidade = Number(limites.limite_ativos) || 95;
+  const catalogados = g.filter(x => porArquivo.has(x.arquivo)).length;
+  const extras = Math.max(0, sincronizados.length - catalogados);
   const mb = n => `${(Number(n || 0) / 1000000).toFixed(2).replace(".", ",")} MB`;
   $("[data-painel=imagens]").innerHTML = `
   <p class="eyebrow">Ativos autorizados</p><h2>Imagens</h2>
@@ -472,22 +474,18 @@ function renderImagens() {
   1 capa, 12 Andre 3D e 8 rosto real. Miniatura real sincronizada substitui o
   placeholder do mesmo arquivo. Original nunca entra no repositório nem no banco.</p>
   <section class="card"><h3>Miniaturas reais sincronizadas (${sincronizados.length}/${capacidade})</h3>
+    <p><strong>${catalogados}/94 catalogadas</strong> + ${extras} avatar/extra = ${sincronizados.length}/${capacidade} vagas.</p>
     <p>WebP privado de até 480px, servido só com login pela rota conhecida
     <code>/api/ativos/&lt;id&gt;/miniatura.webp</code>. Anônimo recebe 401.
     Uso atual: ${mb(limites.miniaturas_bytes)} de ${mb(limites.limite_bytes || 12000000)}
     no limite seguro do Neon Free.</p>
     <progress class="progresso" max="${capacidade}" value="${sincronizados.length}"
       aria-label="Progresso da galeria sincronizada"></progress>
-    <div class="grade">${sincronizados.map(a => `<article class="card">
-      <img class="miniatura" loading="lazy" src="/api/ativos/${esc(a.id)}/miniatura.webp"
-        alt="Miniatura real de ${esc(a.nome)}">
-      <h3>${esc(a.nome)}</h3><div class="meta">${esc(a.arquivo || "sem arquivo catalogado")} ·
-      ${esc(a.categoria)} · ${esc(a.miniatura_largura)}x${esc(a.miniatura_altura)} ·
-      direitos ${a.direitos_confirmados ? "confirmados" : "não confirmados"}</div>
-      </article>`).join("") ||
-      vazio("Nenhuma miniatura real ainda", "Envie o lote autorizado abaixo para sincronizar a galeria.")}</div>
+    <div id="sincronizadas" class="grade"></div>
+    <div class="paginacao"><button type="button" id="sync-ant">Anterior</button>
+      <span id="sync-pagina" class="meta"></span><button type="button" id="sync-prox">Próxima</button></div>
     <form id="form-lote-ativos"><h3>Sincronizar lote da galeria</h3>
-      <p>Selecione até 94 PNG, JPEG ou WebP de uma vez. Envio em lotes pequenos
+      <p>Selecione até 95 PNG, JPEG ou WebP de uma vez. Envio em lotes pequenos
       com progresso, erro por arquivo e retomada: se interromper, selecione os
       mesmos arquivos e continue só dos pendentes. O checkpoint guarda apenas
       nome, tamanho e status no navegador, nunca o original. O servidor descarta
@@ -513,15 +511,58 @@ function renderImagens() {
     <select id="f-cat" aria-label="Filtrar por categoria"><option value="">Todas as categorias</option>
       ${cats.map(c => `<option>${esc(c)}</option>`).join("")}</select>
     <input id="f-busca" type="search" placeholder="Buscar arquivo" aria-label="Buscar arquivo">
-  </div><div id="galeria" class="grade"></div>`;
+  </div><div id="galeria" class="grade"></div>
+  <div class="paginacao"><button type="button" id="gal-ant">Anterior</button>
+    <span id="gal-pagina" class="meta"></span><button type="button" id="gal-prox">Próxima</button></div>`;
+  const porPagina = 24;
+  let paginaSync = 0, paginaGal = 0;
+  const ligarRetry = raiz => $$("img.miniatura", raiz).forEach(img => {
+    img.decoding = "async";
+    img.onerror = () => {
+      const tentativas = Number(img.dataset.tentativas || 0);
+      if (tentativas >= 3) {
+        img.onerror = null;
+        img.alt += " · miniatura indisponível no momento; recarregue a página para tentar de novo";
+        img.classList.add("miniatura-falha");
+        return;
+      }
+      img.dataset.tentativas = tentativas + 1;
+      const base = img.dataset.src || img.src.split("?")[0];
+      img.dataset.src = base;
+      setTimeout(() => { img.src = `${base}?retry=${tentativas + 1}`; }, 400 * (tentativas + 1));
+    };
+  });
+  const desenhaSync = () => {
+    const paginas = Math.max(1, Math.ceil(sincronizados.length / porPagina));
+    paginaSync = Math.min(Math.max(0, paginaSync), paginas - 1);
+    const itens = sincronizados.slice(paginaSync * porPagina, (paginaSync + 1) * porPagina);
+    $("#sincronizadas").innerHTML = itens.map(a => `<article class="card">
+      <img class="miniatura" loading="lazy" decoding="async" src="/api/ativos/${esc(a.id)}/miniatura.webp"
+        alt="Miniatura real de ${esc(a.nome)}">
+      <h3>${esc(a.nome)}</h3><div class="meta">${esc(a.arquivo || "sem arquivo catalogado")} ·
+      ${esc(a.categoria)} · ${esc(a.miniatura_largura)}x${esc(a.miniatura_altura)} ·
+      direitos ${a.direitos_confirmados ? "confirmados" : "não confirmados"}</div>
+      </article>`).join("") ||
+      vazio("Nenhuma miniatura real ainda", "Envie o lote autorizado abaixo para sincronizar a galeria.");
+    $("#sync-pagina").textContent = `Página ${paginaSync + 1} de ${paginas} · ${itens.length} de ${sincronizados.length} miniaturas`;
+    $("#sync-ant").disabled = paginaSync === 0;
+    $("#sync-prox").disabled = paginaSync >= paginas - 1;
+    ligarRetry($("#sincronizadas"));
+  };
+  $("#sync-ant").addEventListener("click", () => { paginaSync -= 1; desenhaSync(); });
+  $("#sync-prox").addEventListener("click", () => { paginaSync += 1; desenhaSync(); });
+  desenhaSync();
   const desenha = () => {
     const cat = $("#f-cat").value, q = $("#f-busca").value.toLowerCase();
     const itens = g.map((x, i) => ({ ...x, _idx: i }))
       .filter(x => (!cat || x.categoria === cat) && x.arquivo.toLowerCase().includes(q));
-    $("#galeria").innerHTML = itens.map(x => {
+    const paginas = Math.max(1, Math.ceil(itens.length / porPagina));
+    paginaGal = Math.min(Math.max(0, paginaGal), paginas - 1);
+    const paginaItens = itens.slice(paginaGal * porPagina, (paginaGal + 1) * porPagina);
+    $("#galeria").innerHTML = paginaItens.map(x => {
       const real = porArquivo.get(x.arquivo);
       return `<article class="card">
-      <img class="miniatura" loading="lazy"
+      <img class="miniatura" loading="lazy" decoding="async"
         src="${real ? `/api/ativos/${esc(real.id)}/miniatura.webp` : `/api/imagens/${x._idx}/miniatura.svg`}"
         alt="${real ? `Miniatura WebP privada de ${esc(x.arquivo)}` :
           `Miniatura autenticada honesta de ${esc(x.arquivo)}; original privado ainda não sincronizado`}">
@@ -529,9 +570,15 @@ function renderImagens() {
       ${real ? "Miniatura real WebP sincronizada" :
         "Placeholder autenticado · original privado ainda não sincronizado"}</div></article>`;
     }).join("") || vazio("Nada encontrado", "Ajuste categoria ou busca.");
+    $("#gal-pagina").textContent = `Página ${paginaGal + 1} de ${paginas} · ${paginaItens.length} de ${itens.length} referências`;
+    $("#gal-ant").disabled = paginaGal === 0;
+    $("#gal-prox").disabled = paginaGal >= paginas - 1;
+    ligarRetry($("#galeria"));
   };
-  $("#f-cat").addEventListener("input", desenha);
-  $("#f-busca").addEventListener("input", desenha);
+  $("#gal-ant").addEventListener("click", () => { paginaGal -= 1; desenha(); });
+  $("#gal-prox").addEventListener("click", () => { paginaGal += 1; desenha(); });
+  $("#f-cat").addEventListener("input", () => { paginaGal = 0; desenha(); });
+  $("#f-busca").addEventListener("input", () => { paginaGal = 0; desenha(); });
   desenha();
   const lerBase64 = arquivo => new Promise((resolve, reject) => {
     const leitor = new FileReader();
@@ -580,8 +627,8 @@ function renderImagens() {
     const jaNoServidor = [...inputArquivos.files]
       .filter(a => porArquivo.has(a.name)).length;
     status.textContent = total
-      ? `${Math.min(total, 94)} arquivo(s) selecionado(s)` +
-        (total > 94 ? ` (limite 94; ${total - 94} fora do lote)` : "") +
+      ? `${Math.min(total, 95)} arquivo(s) selecionado(s)` +
+        (total > 95 ? ` (limite 95; ${total - 95} fora do lote)` : "") +
         ` · ${jaNoServidor} nome(s) conhecido(s). Só arquivos idênticos já sincronizados serão pulados na retomada.`
       : "";
   });
@@ -589,7 +636,7 @@ function renderImagens() {
     "Sincronizando lote…", async e => {
     const f = new FormData(e.target);
     const selecionados = [...inputArquivos.files];
-    const arquivos = selecionados.slice(0, 94);
+    const arquivos = selecionados.slice(0, 95);
     const catalogo = new Map(g.map(x => [x.arquivo, x]));
     const chaveNome = nome => nome.trim().toLowerCase();
     if (arquivos.some(a => [...a.name].length > 180) ||
@@ -726,8 +773,10 @@ function renderConversas() {
   <p>Origem, qualificação, próxima ação, visita, proposta, perda e indicação.
   Dados mínimos: faixa de renda e status, nunca documento completo, CPF ou
   comprovante. Sem WhatsApp automático e sem cliente real em teste.</p>
-  <div class="acoes"><button data-conversa-teste>Criar conversa de teste fictícia</button></div>
-  <p class="regra">O teste nasce marcado, isolado e fora dos indicadores.</p>
+  <details class="card"><summary>Testes fictícios do CRM (fora da vista principal)</summary>
+    <p class="regra">O teste nasce marcado, isolado e fora dos indicadores.</p>
+    <div class="acoes"><button data-conversa-teste>Criar conversa de teste fictícia</button></div>
+  </details>
   <form id="form-conversa" class="card"><h3>Registrar conversa</h3><div class="form-grade">
     <label>Nome ou apelido<input name="nome" maxlength="120" required></label>
     <label>Palavra-chave<input name="palavra_chave" maxlength="30" placeholder="SIMULAR"></label>
@@ -758,8 +807,8 @@ function renderConversas() {
     <select id="c-origem" aria-label="Filtrar por origem"><option value="">Toda origem</option>
       <option value="comprovada">Atribuição comprovada</option>
       <option value="desconhecida">Origem desconhecida</option></select>
-    <select id="c-teste" aria-label="Filtrar testes"><option value="1">Com testes marcados</option>
-      <option value="0">Sem testes</option></select>
+    <select id="c-teste" aria-label="Filtrar testes"><option value="0" selected>Sem testes (vista principal)</option>
+      <option value="1">Mostrar testes marcados</option></select>
   </div><p id="conv-total" class="meta"></p><div id="lista-conversas" class="grade"></div>`;
   const desenha = () => {
     const q = $("#c-q").value.toLowerCase(), etapa = $("#c-etapa").value,
@@ -879,17 +928,52 @@ function renderResultados() {
 }
 
 function renderMarca() {
+  const m = D.estado.marca || {};
+  const kit = m.kit || D.kit_padrao;
   $("[data-painel=marca]").innerHTML = `
   <p class="eyebrow">Identidade autoral</p><h2>Marca</h2>
+  <form id="form-marca" class="card"><h3>Editar marca</h3>
+    <div class="form-grade">
+      <label>Identidade<input name="identidade" maxlength="200" required value="${esc(m.identidade || "André Fernandes — Inteligência Imobiliária")}"></label>
+      <label>Público da marca<input name="publico" maxlength="60" required value="${esc(m.publico || "Primeiro imóvel em São Paulo")}"></label>
+      <label>Assinatura editorial<input name="assinatura" maxlength="120" required value="${esc(m.assinatura || "Entra. Eu te mostro a conta.")}"></label>
+    </div>
+    <fieldset id="marca-kit"><legend>Cores da marca</legend>
+      ${[["fundo","Fundo"],["texto","Texto"],["destaque","Destaque"]].map(([k,n]) =>
+        `<label>${n}<input type="color" data-marca-kit="${k}" value="${esc(kit[k])}"></label>`).join("")}
+      ${[["tamanho","Tamanho máximo (px)",[48,60,72]],["espaco","Entrelinha (%)",[110,125,140]],
+        ["alinhamento","Alinhamento",["start","middle","end"],["Esquerda","Centro","Direita"]],
+        ["contraste","Contraste",["livre","alto"],["Cor escolhida","Alto · preto ou branco"]],
+        ["posicao","Marca no rodapé",["left","right"],["Esquerda","Direita"]]].map(([k,n,op,labels]) =>
+        `<label>${n}<select data-marca-kit="${k}">${op.map((v,i) =>
+          `<option value="${v}" ${String(v)===String(kit[k])?"selected":""}>${labels?.[i] || v}</option>`).join("")}</select></label>`).join("")}
+    </fieldset>
+    ${[["pilares","Pilares · um por linha"],["proibicoes","Expressões e ações proibidas"],["bons","Bons exemplos"],["maus","Exemplos ruins"]].map(([k,n]) =>
+      `<label>${n}<textarea name="${k}" rows="3" maxlength="${k === "pilares" ? 500 : 1000}">${esc(m[k] || D.estado.oficina?.[k] || "")}</textarea></label>`).join("")}
+    <div class="acoes"><button class="primario" type="submit">Salvar marca</button></div>
+    <p id="marca-status" role="status"></p>
+  </form>
   <div class="grade-2">
     <article class="card"><h3>Posicionamento</h3>
-      <p>André Fernandes — Inteligência Imobiliária. Corretor autônomo em São Paulo
+      <p>${esc(m.identidade || "André Fernandes — Inteligência Imobiliária")}. Corretor autônomo em São Paulo
       inteira, primeiro imóvel e Minha Casa Minha Vida sem promessa.</p>
-      <p><strong>Assinatura editorial:</strong> Entra. Eu te mostro a conta.</p></article>
+      <p><strong>Público:</strong> ${esc(m.publico || "Primeiro imóvel em São Paulo")}</p>
+      <p><strong>Assinatura editorial:</strong> ${esc(m.assinatura || "Entra. Eu te mostro a conta.")}</p></article>
     <article class="card"><h3>Peça limpa, cor livre</h3>
-      <p>Marca dágua @Afernandescorretor nas peças. CRECI só quando Andre quiser/comandar explicitamente, nunca automaticamente; risco registrado. Identificação profissional segue pendente de
-      validação normativa antes de anúncio.</p></article>
+      <p>Marca dágua @Afernandescorretor em zona segura, nunca em frente ao rosto. CRECI só quando Andre quiser/comandar explicitamente, nunca automaticamente; risco registrado.</p></article>
   </div>`;
+  protegerFormulario($("#form-marca"), "form-marca", "Salvando marca…", async e => {
+    try {
+      const dados = Object.fromEntries(new FormData(e.target));
+      dados.kit = Object.fromEntries($$("[data-marca-kit]").map(el => [el.dataset.marcaKit, el.value]));
+      const j = await api("/api/marca", dados);
+      D.estado = j.estado;
+      await recarregarEstado();
+      abrirAba("marca");
+      const status = $("#marca-status");
+      if (status) status.textContent = "Marca salva.";
+    } catch (erro) { $("#marca-status").textContent = erro.message; }
+  });
 }
 function renderCompliance() {
   const prova = D.estado.ultima_prova_backup;
@@ -1050,7 +1134,11 @@ function renderOficina() {
         <button id="salvar-regras" type="button">Salvar diretrizes sem gerar</button>
         <p role="status" id="regras-status"></p>
       </details>
-      <label>Público<input required name="publico" maxlength="60" value="${esc(m.publico || "Primeiro imóvel em São Paulo")}"></label>
+      <label>Público desta geração (independente da Marca)<input required name="publico" maxlength="60" value="${esc(m.publico || D.estado.marca?.publico || "Primeiro imóvel em São Paulo")}"></label>
+      <p class="meta">Editar aqui não altera o público salvo na aba Marca.</p>
+      <label>Quantidade de rascunhos<select name="quantidade">
+        <option value="1" selected>1 rascunho (padrão)</option>
+        <option value="3">3 rascunhos · topo, meio e fundo</option></select></label>
       <label>Tom<select name="tom"><option value="direto">Direto</option><option value="acolhedor">Acolhedor</option></select></label>
       <label>Bio pública para análise<textarea name="bio" maxlength="320">${esc(m.bio)}</textarea></label>
       <label>Tema da semana<input name="tema" required maxlength="64" value="${esc(m.tema)}" placeholder="Primeiro apartamento em São Paulo"></label>
@@ -1071,7 +1159,7 @@ function renderOficina() {
       <label>Importar notas .txt (substitui o campo)<input id="notas" type="file" accept=".txt"></label>
       <label>Referência visual local · PNG ou JPEG até 4 MB<input id="amostra" type="file" accept="image/png,image/jpeg"></label>
       <p id="visual" role="status"></p>
-      <button class="primario">Criar topo, meio e fundo</button>
+      <button class="primario">Criar rascunho(s)</button>
       <button type="button" id="analisar">Analisar referência</button>
       <p id="leitura" style="white-space:pre-line" role="status"></p>
       <details id="literal"><summary>Texto exato · arte independente</summary>
@@ -1213,11 +1301,13 @@ function renderOficina() {
     form.elements.referencias.value = notas;
     await analisar();
   };
-  protegerFormulario(form, "oficina-plano", "Criando 3 rascunhos…", async () => {
+  protegerFormulario(form, "oficina-plano", "Criando rascunho(s)…", async () => {
     try {
-      await api("/api/oficina/plano", { ...Object.fromEntries(new FormData(form)), kit: lerKit() });
+      const dados = { ...Object.fromEntries(new FormData(form)), kit: lerKit() };
+      await api("/api/oficina/plano", dados);
       await recarregarEstado();
-      $("#retorno").textContent = "Três rascunhos na fila manual.";
+      $("#retorno").textContent = dados.quantidade === "3"
+        ? "Três rascunhos na fila manual." : "Um rascunho na fila manual.";
     } catch (erro) { $("#retorno").textContent = erro.message; }
   });
   configurarTrecho($("video", painel));

@@ -338,7 +338,27 @@ def provar_backup_isolado(banco_origem):
 
 
 def estado_padrao():
-    return {"pecas": [], "conversas": [], "metricas": {}, "imovel_semana": None, "ativos": [], "ultima_prova_backup": None, "calendario": {"aprovado": False, "itens": {}}}
+    return {"pecas": [], "conversas": [], "metricas": {}, "imovel_semana": None, "ativos": [], "ultima_prova_backup": None, "calendario": {"aprovado": False, "itens": {}},
+            "marca": {"identidade": "André Fernandes — Inteligência Imobiliária", "publico": "Primeiro imóvel em São Paulo",
+                      "assinatura": "Entra. Eu te mostro a conta.", "kit": {}}}
+
+
+def normalizar_marca(marca, oficina_estado=None):
+    marca = marca if isinstance(marca, dict) else {}
+    oficina_estado = oficina_estado if isinstance(oficina_estado, dict) else {}
+    kit = {}
+    try:
+        kit = carrossel.validar(marca.get("kit") or oficina_estado.get("kit") or {})
+    except Exception:
+        kit = carrossel.validar({})
+    regras = {}
+    for k in oficina.CAMPOS_MARCA:
+        v = marca.get(k, oficina_estado.get(k, ""))
+        regras[k] = v.strip()[:oficina.CAMPOS_MARCA[k]] if isinstance(v, str) else ""
+    return {"identidade": str(marca.get("identidade") or "André Fernandes — Inteligência Imobiliária")[:200],
+            "publico": str(marca.get("publico") or oficina_estado.get("publico") or "Primeiro imóvel em São Paulo")[:60],
+            "assinatura": str(marca.get("assinatura") or "Entra. Eu te mostro a conta.")[:120],
+            "kit": kit, **regras}
 
 
 def normalizar_estado(estado):
@@ -348,7 +368,9 @@ def normalizar_estado(estado):
     ``aprovado_por`` veio de teste/manual persistido e não prova aprovação do
     Andre; volta a rascunho de teste, fora do placar real.
     """
+    marca_salva = (estado or {}).get("marca")
     estado = {**estado_padrao(), **(estado or {})}
+    estado["marca"] = normalizar_marca(marca_salva, estado.get("oficina"))
     pecas = []
     for original in estado.get("pecas", []):
         peca = dict(original)
@@ -1560,7 +1582,28 @@ class App(BaseHTTPRequestHandler):
             for nome, texto in (("fonte", fonte), ("adaptacao", leitura["proposta"])):
                 leitura[nome] = avaliar_compliance({"origem": "oficina", "roteiro": texto}, marca=estado.get("oficina"))["bloqueios"]
             return self.reply(leitura)
-        if path == "/api/oficina/marca":
+        if path == "/api/marca":
+            try:
+                if not isinstance(d, dict) or not d or set(d) - {"identidade", "publico", "assinatura", "kit", *oficina.CAMPOS_MARCA}:
+                    raise ValueError("Confira os campos da marca.")
+                atual = normalizar_marca(estado.get("marca"), estado.get("oficina"))
+                candidato = {**atual, **d}
+                for campo, limite in (("identidade", 200), ("publico", 60), ("assinatura", 120)):
+                    if not isinstance(candidato.get(campo), str) or not candidato[campo].strip() or len(candidato[campo]) > limite:
+                        raise ValueError(f"Confira {campo}.")
+                    candidato[campo] = candidato[campo].strip()
+                candidato["kit"] = carrossel.validar(candidato.get("kit") or {})
+                candidato.update(oficina.diretrizes({k: candidato.get(k, "") for k in oficina.CAMPOS_MARCA}))
+            except ValueError as erro:
+                return self.reply({"error": str(erro)}, 400)
+            estado["marca"] = candidato
+            # Compatibilidade: Oficina herda público/cores/regras, mas o campo
+            # Público da geração continua editável sem reescrever a Marca.
+            estado.setdefault("oficina", {}).update(
+                publico=candidato["publico"], kit=candidato["kit"],
+                **{k: candidato[k] for k in oficina.CAMPOS_MARCA})
+            estado = normalizar_estado(estado)
+        elif path == "/api/oficina/marca":
             try:
                 if not isinstance(d, dict) or not d:
                     raise ValueError("Informe as diretrizes da marca.")
@@ -1583,7 +1626,8 @@ class App(BaseHTTPRequestHandler):
                 anteriores = estado.get("oficina", {})
                 if not isinstance(d, dict):
                     raise ValueError("Confira o plano.")
-                marca = oficina.memoria({**{k: anteriores.get(k, "") for k in oficina.CAMPOS_MARCA}, **d})
+                marca = oficina.memoria({"kit": anteriores.get("kit", estado["marca"]["kit"]),
+                                          **{k: anteriores.get(k, "") for k in oficina.CAMPOS_MARCA}, **d})
                 propostas = oficina.planejar(marca)
             except ValueError as erro:
                 return self.reply({"error": str(erro)}, 400)

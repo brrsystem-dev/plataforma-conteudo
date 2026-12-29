@@ -6,7 +6,7 @@ import carrossel
 
 CAMPOS_MARCA = {"pilares": 500, "proibicoes": 1000, "bons": 1000, "maus": 1000}
 LIMITES = {**CAMPOS_MARCA, "tema": 64, "publico": 60, "tom": 20, "modelo": 20,
-           "referencias": 2000, "bio": 320}
+           "referencias": 2000, "bio": 320, "quantidade": 2}
 
 
 def linhas(valor):
@@ -56,6 +56,9 @@ def memoria(d):
         if not isinstance(valor, str) or len(valor) > limite:
             raise ValueError(f"Confira {campo} (máximo de {limite} caracteres).")
         m[campo] = valor.strip()
+    m["quantidade"] = m["quantidade"] or "1"
+    if m["quantidade"] not in ("1", "3"):
+        raise ValueError("Escolha gerar 1 ou 3 rascunhos.")
     if m["tom"] not in ("direto", "acolhedor") or m["modelo"] not in ("guia", "pergunta", *carrossel.MODELOS):
         raise ValueError("Escolha tom e modelo.")
     for chave in ("tema", "publico"):
@@ -81,7 +84,8 @@ def planejar(m):
     pecas = []
     pilares = linhas(m.get("pilares", ""))
     bons = linhas(m.get("bons", ""))
-    for etapa, (gancho, passo, exemplo, palavra) in zip(("topo", "meio", "fundo"), angulos):
+    quantidade = int(m.get("quantidade") or 1)
+    for etapa, (gancho, passo, exemplo, palavra) in zip(("topo", "meio", "fundo"), angulos[:quantidade]):
         i = len(pecas)
         pilar = pilares[i % len(pilares)] if pilares else ""
         if pilar:
@@ -108,6 +112,7 @@ def planejar(m):
             extra["arte"] = dict(kit=m["kit"], modelo=m["modelo"], resolucao="1080x1350")
         pecas.append(dict(**extra, estrategia={"funil": etapa, "pilar": pilar}, titulo=f"{tema} • {gancho}", origem="oficina", formato="Carrossel",
                           cta=palavra, legenda=convite, referencias=referencias,
+                          briefing={"publico": m["publico"]},
                           direcao=f"Falar com {m['publico']} em tom {m['tom']}.",
                           roteiro="\n".join([gancho, f"{abertura} Hoje, {tema}.", passo, exemplo, convite]),
                           paginas=[dict(titulo=t, texto=x) for t, x in telas],
