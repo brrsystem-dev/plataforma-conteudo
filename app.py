@@ -15,6 +15,8 @@ Segurança:
   produção, HMAC e validade de 12 horas. CSRF nas escritas.
 - Nenhum segredo no código ou em log.
 """
+from contextlib import contextmanager
+from threading import local
 import hashlib
 import hmac
 import json
@@ -30,7 +32,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from concurrent.futures import Future
-from threading import Lock, Thread
+from threading import Event, Lock, Thread
 from urllib.parse import parse_qs, urlencode, urlparse
 
 import oficina
@@ -81,7 +83,9 @@ MIGRACOES = [
 ]
 PG_CONNECT_S = 2
 PG_SQL_MS = 1500
-HEALTH_WAIT_S = 0.25
+HEALTH_WAIT_S = 0.65
+HEALTH_MAX_AGE_S = 3
+HEALTH_PERIOD_S = 15
 
 MAX_ATIVOS = 95
 MAX_MINIATURA_BYTES = 120_000
@@ -133,6 +137,7 @@ class Banco:
     """
 
     def __init__(self, url="", caminho=None, producao=None):
+        self._local = local()
         self.url = (url or "").strip()
         self.producao = PRODUCAO if producao is None else producao
         self.caminho = caminho or env_limpa("PLATAFORMA_DB", str(BASE / "plataforma.db"))
@@ -185,10 +190,12 @@ class Banco:
             raise BancoIndisponivel("Falha ao preparar schema de persistência.") from exc
 
     def saude(self):
+        etapa = "conexao"
         try:
             with self._conn() as c:
                 if self.url:
                     c.execute(f"SET LOCAL statement_timeout = {PG_SQL_MS}")
+                etapa = "consulta"
                 c.execute("SELECT 1")
                 cur = c.execute("SELECT MAX(versao) FROM schema_migrations")
                 versao = cur.fetchone()[0]
@@ -196,11 +203,50 @@ class Banco:
                     "schema_versao": versao, "infraestrutura_pendente": versao != SCHEMA_VERSAO}
         except Exception:
             return {"ok": False, "persistencia": "indisponivel",
-                    "schema_versao": None, "infraestrutura_pendente": True}
+                    "schema_versao": None, "infraestrutura_pendente": True, "estado": etapa}
+
+    @contextmanager
+    def _sessao(self):
+        ativa = getattr(self._local, "conexao", None)
+        if ativa is not None:
+            yield ativa
+            return
+        c = self._conn()
+        try:
+            with c:
+                yield c
+        except Exception as exc:
+            if self.url:
+                import psycopg
+                if isinstance(exc, psycopg.Error):
+                    raise BancoIndisponivel("Transação indisponível.") from exc
+            raise
+        finally:
+            if not self.url:  # psycopg fecha ao sair do contexto
+                c.close()
+
+    @contextmanager
+    def transacao(self):
+        """Uma unidade de trabalho por thread, inclusive durante provas de backup."""
+        if getattr(self._local, "conexao", None) is not None:
+            yield
+            return
+        with self._sessao() as c:
+            if self.url:
+                c.execute(f"SET LOCAL statement_timeout = {PG_SQL_MS}")
+                # Inclui o primeiro acesso, quando ainda não há linha para FOR UPDATE.
+                c.execute("LOCK TABLE estado, ativos IN SHARE ROW EXCLUSIVE MODE")
+            else:
+                c.execute("BEGIN IMMEDIATE")
+            self._local.conexao = c
+            try:
+                yield
+            finally:
+                del self._local.conexao
 
     def get(self, chave, padrao):
         try:
-            with self._conn() as c:
+            with self._sessao() as c:
                 cur = c.execute(f"SELECT valor FROM estado WHERE chave={self.ph}", (chave,))
                 row = cur.fetchone()
         except BancoIndisponivel:
@@ -213,7 +259,7 @@ class Banco:
         sql = (f"INSERT INTO estado (chave, valor) VALUES ({self.ph},{self.ph}) "
                "ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor")
         try:
-            with self._conn() as c:
+            with self._sessao() as c:
                 c.execute(sql, (chave, json.dumps(valor, ensure_ascii=False)))
         except BancoIndisponivel:
             raise
@@ -223,25 +269,26 @@ class Banco:
     def auditar(self, evento, ator, detalhe):
         # Somente metadado operacional curto; nunca token, documento ou payload.
         try:
-            with self._conn() as c:
+            with self._sessao() as c:
                 c.execute(
                     f"INSERT INTO audit_logs (evento, ator, detalhe, criado_em) VALUES ({self.ph},{self.ph},{self.ph},{self.ph})",
                     (str(evento)[:60], str(ator)[:120], str(detalhe)[:200],
                      time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())),
                 )
-        except Exception:
-            pass
+        except Exception as exc:
+            if getattr(self._local, "conexao", None) is not None:
+                raise BancoIndisponivel("Falha na auditoria da transação.") from exc
 
     def salvar_ativo(self, ativo_id, metadados, miniatura_bytes):
         if len(miniatura_bytes) > MAX_MINIATURA_BYTES:
             raise ValueError("Miniatura acima do limite privado.")
         sql = (f"INSERT INTO ativos (id, metadados, miniatura) VALUES ({self.ph},{self.ph},{self.ph}) "
                "ON CONFLICT(id) DO UPDATE SET metadados=excluded.metadados, miniatura=excluded.miniatura")
-        with self._conn() as c:
+        with self._sessao() as c:
             c.execute(sql, (ativo_id, json.dumps(metadados, ensure_ascii=False), miniatura_bytes))
 
     def obter_ativo(self, ativo_id):
-        with self._conn() as c:
+        with self._sessao() as c:
             cur = c.execute(f"SELECT metadados, miniatura FROM ativos WHERE id={self.ph}", (ativo_id,))
             row = cur.fetchone()
         if not row:
@@ -249,13 +296,13 @@ class Banco:
         return json.loads(row[0]), bytes(row[1])
 
     def listar_ativos(self):
-        with self._conn() as c:
+        with self._sessao() as c:
             cur = c.execute("SELECT metadados, miniatura FROM ativos ORDER BY id")
             rows = cur.fetchall()
         return [(json.loads(r[0]), bytes(r[1])) for r in rows]
 
     def listar_metadados_ativos(self):
-        with self._conn() as c:
+        with self._sessao() as c:
             cur = c.execute("SELECT metadados FROM ativos ORDER BY id")
             rows = cur.fetchall()
         return [json.loads(r[0]) for r in rows]
@@ -275,6 +322,11 @@ def _checksum_backup(estado, ativos):
 
 
 def exportar_backup(banco_obj):
+    with banco_obj.transacao():
+        return _exportar_backup(banco_obj)
+
+
+def _exportar_backup(banco_obj):
     """Backup lógico privado: estado, metadados e miniaturas dos ativos.
 
     Sem URL/segredo. Miniatura vai em base64 porque o arquivo de backup é
@@ -297,14 +349,22 @@ def exportar_backup(banco_obj):
 
 
 def restaurar_backup(banco_obj, backup):
+    with banco_obj.transacao():
+        return _restaurar_backup(banco_obj, backup)
+
+
+def _restaurar_backup(banco_obj, backup):
     if not isinstance(backup, dict) or backup.get("formato") not in {
             "plataforma-conteudo-backup-v1", "plataforma-conteudo-backup-v2"}:
         raise ValueError("Formato de backup inválido.")
-    estado = normalizar_estado(backup.get("estado") or {})
+    if not isinstance(backup.get("estado"), dict) or not backup["estado"]:
+        raise ValueError("Estado ausente no backup.")
+    estado = backup["estado"]
     ativos = backup.get("ativos") or []
     if backup.get("formato") == "plataforma-conteudo-backup-v2":
         if backup.get("checksum_sha256") != _checksum_backup(estado, ativos):
             raise ValueError("Checksum do backup não confere; restauração recusada.")
+    estado = normalizar_estado(estado)
     for ativo in ativos:
         miniatura = base64.b64decode(ativo.get("miniatura_base64", ""), validate=True)
         if hashlib.sha256(miniatura).hexdigest() != ativo.get("miniatura_sha256"):
@@ -374,6 +434,40 @@ def normalizar_marca(marca, oficina_estado=None):
             "kit": kit, **regras}
 
 
+def _herdar_vinculos(pecas):
+    """Resolve também cadeias legadas fora de ordem, sem confiar no cliente."""
+    indice = {p.get("id"): p for p in pecas}
+    for filha in pecas:
+        if not filha.get("derivada_de"):
+            continue
+        atual = filha
+        vistos = set()
+        while atual.get("derivada_de"):
+            origem = atual["derivada_de"]
+            if origem in vistos or origem not in indice:
+                filha["origem_invalida"] = True
+                break
+            vistos.add(origem)
+            atual = indice[origem]
+            if atual.get("calendario_id") and not filha.get("calendario_id"):
+                filha["calendario_id"] = atual["calendario_id"]
+            if _vinculada(atual):
+                filha["exige_titular"] = True
+            if atual.get("teste"):
+                filha["teste"] = True
+        if filha.get("origem_invalida") or (_vinculada(filha) and not _aprovacao_do_item(filha)):
+            filha["exportavel"] = False
+            if filha["status"] == "aprovada":
+                filha.update(status="rascunho", aprovado_por="", aprovado_em="", aprovacao_hash="")
+
+
+def _derivar(filha, pai):
+    filha.update(derivada_de=pai["id"], versao_origem=pai["versao"],
+                 calendario_id=pai.get("calendario_id", ""), exige_titular=_vinculada(pai),
+                 status="rascunho", versao=1, historico=[], aprovado_por="", aprovado_em="",
+                 aprovacao_hash="", exportavel=False, exportado_em="", creci_na_peca=False)
+
+
 def normalizar_estado(estado):
     """Completa metadados e retira aprovação legada sem autoria comprovada.
 
@@ -429,6 +523,7 @@ def normalizar_estado(estado):
         if _vinculada(peca) and not _aprovacao_do_item(peca):
             peca["exportavel"] = False
         pecas.append(peca)
+    _herdar_vinculos(pecas)
     estado["pecas"] = pecas
     estado["conversas"] = [normalizar_conversa(c)
                            for c in estado.get("conversas", [])]
@@ -876,6 +971,7 @@ def normalizar_conversa(original):
         "modo": modo if modo in ("presencial", "faceless") else "desconhecido",
         "duplicado_de": _txt(c.get("duplicado_de"), 60),
         "chave_idempotencia": _txt(c.get("chave_idempotencia"), 80),
+        "assinatura_criacao": _txt(c.get("assinatura_criacao"), 64),
         "historico": c.get("historico") if isinstance(c.get("historico"), list) else [],
         "criado_em": _txt(c.get("criado_em"), 30),
         "atualizado_em": _txt(c.get("atualizado_em"), 30),
@@ -886,6 +982,11 @@ def criar_conversa(dados, ator, teste=False):
     validar_dados_minimos(dados)
     conversa = normalizar_conversa(dados)
     conversa["id"] = secrets.token_hex(6)
+    conversa["assinatura_criacao"] = ""
+    if conversa["chave_idempotencia"]:
+        # A assinatura é do pedido inicial, não do registro editável.
+        original = json.dumps(dados, sort_keys=True, separators=(",", ":"))
+        conversa["assinatura_criacao"] = hashlib.sha256(original.encode()).hexdigest()
     conversa["teste"] = bool(teste or dados.get("teste", False))
     if conversa["teste"] and "TESTE" not in conversa["nome"].upper():
         conversa["nome"] = ("TESTE CRM (fictício) " + conversa["nome"]).strip()[:120]
@@ -902,7 +1003,8 @@ def atualizar_conversa(conversa, dados, ator):
     etapa_antes = conversa["etapa"]
     mesclado = {**conversa, **{k: v for k, v in dados.items()
                                 if k not in ("id", "teste", "historico",
-                                             "criado_em")}}
+                                             "criado_em", "chave_idempotencia",
+                                             "assinatura_criacao")}}
     for chave in ("origem", "qualificacao", "visita", "proposta", "perda",
                   "indicacao"):
         if isinstance(dados.get(chave), dict):
@@ -951,7 +1053,8 @@ def _titular(email):
 
 
 def _vinculada(peca):
-    return bool(peca.get("calendario_id") or peca.get("origem") == "calendario-90")
+    return bool(peca.get("calendario_id") or peca.get("origem") == "calendario-90"
+                or peca.get("exige_titular") or peca.get("origem_invalida"))
 
 
 def _hash_aprovacao(peca):
@@ -959,12 +1062,14 @@ def _hash_aprovacao(peca):
               "versao", "paginas", "roteiro", "arte", "copy", "pos_post", "ativos_vinculados")
     if _vinculada(peca):
         campos += ("calendario_id", "aprovado_por", "aprovado_em")
+    if peca.get("derivada_de") and "versao_origem" in peca:
+        campos += ("derivada_de", "versao_origem")
     canonico = json.dumps({k: peca.get(k, "") for k in campos}, ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(canonico.encode()).hexdigest()
 
 
 def _aprovacao_do_item(peca):
-    return (bool(peca.get("calendario_id")) and _titular(peca.get("aprovado_por")) and bool(peca.get("aprovado_em"))
+    return (not peca.get("origem_invalida") and bool(peca.get("calendario_id")) and _titular(peca.get("aprovado_por")) and bool(peca.get("aprovado_em"))
             and peca.get("aprovacao_hash") == _hash_aprovacao(peca))
 
 
@@ -1385,45 +1490,98 @@ def status_persistencia():
     b = banco()
     if b is None:
         return {"ok": False, "persistencia": "indisponivel", "infraestrutura_pendente": True,
+                "estado": "conexao",
                 "aviso": "Infraestrutura pendente: Postgres indisponível. Escrita e exportação bloqueadas."}
     saude = b.saude()
     if not saude["ok"]:
         return {"ok": False, "persistencia": "indisponivel", "infraestrutura_pendente": True,
+                "estado": saude.get("estado", "schema"),
                 "aviso": "Infraestrutura pendente: schema Postgres não confirmado. Escrita e exportação bloqueadas.",
                 "schema_versao": saude.get("schema_versao")}
     return {"ok": True, "persistencia": saude["persistencia"], "infraestrutura_pendente": False,
             "aviso": "", "schema_versao": saude["schema_versao"]}
 
 
-# Uma sonda por vez. Mesmo que DNS ou o driver excedam o prazo, o HTTP
-# não espera indefinidamente nem empilha novas threads de conexão.
+# Uma sonda por vez. Uma amostra de pré-aquecimento ou concluída após
+# timeout pode servir ao próximo lote de leitores, nunca após sua validade.
 _sonda_lock = Lock()
 _sonda = None
 
 
-def _verificar(resultado):
-    try:
-        resultado.set_result(status_persistencia())
-    except Exception:
-        resultado.set_result(None)
+class Sonda(Future):
+    def __init__(self, recuperando):
+        super().__init__()
+        self.inicio = time.monotonic()
+        self.consumida = False
+        self.recuperando = recuperando
+
+    def verificar(self):
+        try:
+            st = status_persistencia()
+        except Exception:
+            st = {"ok": False, "estado": "erro"}
+        self.fim = time.monotonic()
+        self.set_result(st)
+
+    def idade(self):
+        return time.monotonic() - self.inicio
 
 
-def iniciar_sonda():
+def iniciar_sonda(*, leitura=False):
     global _sonda
     with _sonda_lock:
-        if _sonda is None or _sonda.done():
-            _sonda = Future()
-            Thread(target=_verificar, args=(_sonda,), daemon=True).start()
+        anterior = _sonda
+        recuperar = False
+        if anterior is not None:
+            if not anterior.done():
+                return anterior
+            recuperar = (not anterior.result()["ok"]
+                         or anterior.fim - anterior.inicio >= HEALTH_MAX_AGE_S)
+            if (leitura and not recuperar and not anterior.consumida
+                    and anterior.idade() < HEALTH_MAX_AGE_S):
+                anterior.consumida = True
+                return anterior
+        _sonda = Sonda(recuperar)
+        Thread(target=_sonda.verificar, daemon=True).start()
         return _sonda
 
 
+def _periodica(parar):
+    while not parar.wait(HEALTH_PERIOD_S):
+        iniciar_sonda()
+
+
 def saude_http():
+    inicio = time.monotonic()
+    sonda = iniciar_sonda(leitura=True)
     try:
-        st = iniciar_sonda().result(timeout=HEALTH_WAIT_S)
+        st = sonda.result(timeout=HEALTH_WAIT_S)
     except TimeoutError:
         st = None
-    return st or {"ok": False, "persistencia": "indisponivel",
-                  "infraestrutura_pendente": True, "schema_versao": None}
+    with _sonda_lock:
+        idade = sonda.idade()
+        if st is None:
+            sonda.recuperando = True
+        else:
+            sonda.consumida = True
+        duracao = idade if st is None else sonda.fim - sonda.inicio
+        ok = bool(st and st["ok"] and idade < HEALTH_MAX_AGE_S)
+        if idade >= HEALTH_MAX_AGE_S:
+            estado = "expirado"
+        elif st is None:
+            estado = "aguardando"
+        elif not st["ok"]:
+            estado = st.get("estado", "configuracao")
+        else:
+            estado = "lento" if duracao >= .25 else "pronto"
+        return {"ok": ok, "estado": estado, "producao": PRODUCAO,
+                "persistencia": st["persistencia"] if ok else "indisponivel",
+                "infraestrutura_pendente": not ok,
+                "schema_versao": st.get("schema_versao") if st else None,
+                "recuperado": ok and sonda.recuperando,
+                "sonda_ms": round(duracao * 1000), "idade_ms": round(idade * 1000),
+                "validade_ms": round(HEALTH_MAX_AGE_S * 1000),
+                "espera_ms": round((time.monotonic() - inicio) * 1000)}
 
 
 class App(BaseHTTPRequestHandler):
@@ -1434,6 +1592,8 @@ class App(BaseHTTPRequestHandler):
         pass
 
     def reply(self, data, status=200, mime="application/json", extra=None):
+        if getattr(self, "_adiar_resposta", False):
+            return data, status, mime, extra
         body = data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", mime if mime.startswith("image/") else mime + "; charset=utf-8")
@@ -1486,13 +1646,11 @@ class App(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
-        if path == "/healthz":
+        if path == "/livez":
+            return self.reply({"ok": True, "estado": "ativo"})
+        if path in ("/healthz", "/readyz"):
             st = saude_http()
-            return self.reply({"ok": st["ok"], "producao": PRODUCAO,
-                               "persistencia": st["persistencia"],
-                               "infraestrutura_pendente": st["infraestrutura_pendente"],
-                               "schema_versao": st.get("schema_versao")},
-                              200 if st["ok"] else 503)
+            return self.reply(st, 200 if st["ok"] else 503)
         if not self._host_ok():
             return self.reply({"error": "Host não permitido."}, 403)
         if path == "/auth/google/login":
@@ -1640,6 +1798,8 @@ class App(BaseHTTPRequestHandler):
             if not 0 < n < 12_000_000:
                 raise ValueError("Tamanho inválido.")
             d = json.loads(self.rfile.read(n))
+            if not isinstance(d, dict):
+                raise ValueError
         except (ValueError, TypeError):
             return self.reply({"error": "Confira a solicitação."}, 400)
 
@@ -1657,11 +1817,24 @@ class App(BaseHTTPRequestHandler):
         st = status_persistencia()
         if not st["ok"]:
             return self.reply({"error": st["aviso"], "infraestrutura_pendente": True}, 503)
-        with self._escrita:
-            return self._post_estado(path, d)
+        # Nunca confirmar ao cliente antes do commit, nem manter o lock durante o envio.
+        try:
+            with self._escrita, banco().transacao():
+                self._adiar_resposta = True
+                try:
+                    resposta = self._post_estado(path, d)
+                finally:
+                    self._adiar_resposta = False
+        except (BancoIndisponivel, sqlite3.Error):
+            return self.reply({"error": "Persistência indisponível. Confira antes de repetir."}, 503)
+        return self.reply(*resposta)
 
     def _post_estado(self, path, d):
         estado = normalizar_estado(banco().get("estado", estado_padrao()))
+        if path.startswith("/api/pecas/") and isinstance(d, dict) and "versao_esperada" in d:
+            atual = next((p for p in estado["pecas"] if p["id"] == d.get("id")), None)
+            if atual and atual["versao"] != d["versao_esperada"]:
+                return self.reply({"error": "Peça alterada em outra aba. Recarregue e revise a nova versão."}, 409)
         if path == "/api/oficina/analisar":
             try:
                 fonte = d.get("referencia") if isinstance(d, dict) else None
@@ -1686,7 +1859,7 @@ class App(BaseHTTPRequestHandler):
                 anterior = next((p for p in estado["pecas"] if p["id"] == origem and not p["teste"]), None)
                 if origem and not anterior:
                     raise ValueError("Peça original ausente.")
-                token = _assinar("af3:" + json.dumps([arte, origem], sort_keys=True))
+                token = _assinar("af3:" + json.dumps([arte, origem, anterior], sort_keys=True))
                 if path.endswith("/preview"):
                     return self.reply({"qa": qa, "token": token, "png": base64.b64encode(imagem).decode()})
                 if qa["nota"] < 90:
@@ -1700,6 +1873,8 @@ class App(BaseHTTPRequestHandler):
                             formato="Capa editorial", paginas=[dict(titulo=config["titulo"], texto=config["sub"])],
                             legenda=config["cta"], arte=arte, status="rascunho", aprovado_por="",
                             ativos_vinculados=[config["foto"]], derivada_de=origem, creci_na_peca=False)
+                if anterior:
+                    _derivar(peca, anterior)
                 bloqueios = avaliar_compliance(peca, estado["ativos"], estado.get("oficina"))["bloqueios"]
                 if bloqueios:
                     raise ValueError(" ".join(bloqueios))
@@ -1728,6 +1903,7 @@ class App(BaseHTTPRequestHandler):
                     if not original:
                         raise ValueError("Escolha uma peça existente.")
                     proposta = estrategia.refinar(original, d)
+                    _derivar(proposta, original)
                     assinatura = _assinar("preview:" + json.dumps([original, proposta], sort_keys=True))
                     if path.endswith("/preview"):
                         return self.reply({"antes": original, "depois": proposta, "token": assinatura})
@@ -1811,6 +1987,14 @@ class App(BaseHTTPRequestHandler):
             for proposta in propostas:
                 estado["pecas"].append(dict(proposta, id=secrets.token_hex(6)))
             estado = normalizar_estado(estado)
+        elif path == "/api/pecas/duplicar":
+            pai = next((p for p in estado["pecas"] if p["id"] == d.get("id")), None)
+            if not pai:
+                return self.reply({"error": "Peça original ausente."}, 404)
+            copia = dict(pai, id=secrets.token_hex(6), origem="duplicacao")
+            _derivar(copia, pai)
+            copia.pop("chave_editorial", None)
+            estado["pecas"].append(copia)
         elif path == "/api/pecas":
             if isinstance(d.get("arte"), dict) and "af3" in d["arte"]:
                 return self.reply({"error": "Use o editor AF para criar a capa."}, 400)
@@ -1846,6 +2030,13 @@ class App(BaseHTTPRequestHandler):
                     "voz_licenciada": bool(d.get("voz_licenciada", False)),
                     "avatar_identificado": bool(d.get("avatar_identificado", False)),
                     "historico": []}
+            origem = d.get("id") or d.get("derivada_de")
+            if origem:
+                pai = next((p for p in estado["pecas"] if p["id"] == origem), None)
+                if not pai:
+                    return self.reply({"error": "Peça original ausente."}, 400)
+                _derivar(peca, pai)
+                peca["teste"] |= pai["teste"]
             if not peca["titulo"]:
                 return self.reply({"error": "Título obrigatório."}, 400)
             if str(peca["arte"].get("modelo")) in carrossel.MODELOS:
@@ -1915,6 +2106,9 @@ class App(BaseHTTPRequestHandler):
             if not peca:
                 return self.reply({"error": "Peça não encontrada."}, 404)
             campos = d.get("campos") if isinstance(d.get("campos"), dict) else {}
+            if ("calendario_id" in campos and campos["calendario_id"] != peca["calendario_id"]
+                    and (peca.get("derivada_de") or (_vinculada(peca) and not campos["calendario_id"]))):
+                return self.reply({"error": "Preserve o vínculo com o calendário."}, 422)
             permitidos = {"titulo", "formato", "data", "cta", "ativo", "direcao", "legenda",
                           "briefing", "estrategia", "referencias", "roteiro", "paginas",
                           "ativos_vinculados", "arte", "copy", "pos_post", "fonte_oficial",
@@ -1945,7 +2139,7 @@ class App(BaseHTTPRequestHandler):
             if isinstance(peca.get("cta"), str):
                 peca["cta"] = peca["cta"].strip().upper()[:30]
             peca["versao"] = int(peca.get("versao", 1)) + 1
-            if mudou_substancial or _vinculada(peca):
+            if mudou_substancial or _vinculada(peca) or peca.get("derivada_de"):
                 peca["status"] = "rascunho"
                 peca["aprovado_por"] = ""; peca["aprovado_em"] = ""; peca["aprovacao_hash"] = ""
                 peca["exportavel"] = False
@@ -1960,6 +2154,8 @@ class App(BaseHTTPRequestHandler):
             snapshot = {k: peca.get(k) for k in alvo}
             snapshot["versao"] = peca.get("versao", 1)
             for k, v in alvo.items():
+                if k == "calendario_id" and (_vinculada(peca) or peca.get("derivada_de")):
+                    continue
                 if k not in {"versao", "status"}:
                     peca[k] = v
             peca.setdefault("historico", []).append(snapshot)
@@ -1977,7 +2173,7 @@ class App(BaseHTTPRequestHandler):
             if _vinculada(peca) and novo in ("aprovada", "agendada", "publicada"):
                 if not _titular(email_da_sessao(self._token())):
                     return self.reply({"error": "A peça vinculada exige decisão individual do André."}, 403)
-                if not peca.get("calendario_id"):
+                if peca.get("origem_invalida") or not peca.get("calendario_id"):
                     return self.reply({"error": "Vincule um item específico antes de aprovar."}, 422)
                 if novo != "aprovada" and not _aprovacao_do_item(peca):
                     return self.reply({"error": "Aprovação individual ausente ou desatualizada."}, 403)
@@ -2012,6 +2208,8 @@ class App(BaseHTTPRequestHandler):
                 return self.reply({"error": "Peça não encontrada."}, 404)
             if _vinculada(peca) and not _aprovacao_do_item(peca):
                 return self.reply({"error": "Aprovação individual ausente ou desatualizada."}, 403)
+            if peca.get("derivada_de") and peca.get("aprovacao_hash") != _hash_aprovacao(peca):
+                return self.reply({"error": "Revise e aprove esta versão antes de exportar."}, 403)
             if peca.get("status") != "aprovada" or not peca.get("aprovado_por") or not peca.get("aprovacao_hash"):
                 return self.reply({"error": "Exportação bloqueada: só peça aprovada pelo Andre pode ser exportada."}, 403)
             avaliacao = avaliar_compliance(peca, estado.get("ativos", []), estado.get("oficina"))
@@ -2020,6 +2218,8 @@ class App(BaseHTTPRequestHandler):
                                    "bloqueios": avaliacao["bloqueios"]}, 422)
             manifesto = manifesto_exportacao(peca, estado)
             pacote = {k: peca.get(k, "") for k in ("id", "titulo", "formato", "data", "cta", "ativo", "legenda", "direcao", "status", "aprovado_por", "aprovado_em", "aprovacao_hash", "versao", "briefing", "estrategia", "referencias", "roteiro", "paginas", "ativos_vinculados", "arte", "copy", "pos_post", "calendario_id", "modo", "marca_dagua", "creci_na_peca")}
+            if peca.get("derivada_de"):
+                pacote.update(derivada_de=peca["derivada_de"], versao_origem=peca.get("versao_origem"))
             pacote["manifesto"] = manifesto
             try:
                 pacote["arte_svg"] = [arte_pagina_svg(peca, i).decode()
@@ -2033,24 +2233,29 @@ class App(BaseHTTPRequestHandler):
             return self.reply({"ok": True, "pacote": pacote,
                                "regra": "Exportar só peça aprovada pelo Andre, com manifesto. Nada foi publicado."})
         elif path in ("/api/conversas", "/api/conversas/teste"):
-            eh_teste = path.endswith("/teste")
-            chave = _txt(d.get("chave_idempotencia"), 80)
-            if eh_teste:
-                # Clique duplicado/outra aba: um único teste CRM canônico por
-                # chave; sem chave, o mesmo teste marcado não duplica.
-                existente = next((c for c in estado["conversas"] if c.get("teste") and (
-                    (chave and c.get("chave_idempotencia") == chave) or
-                    (not chave and c.get("palavra_chave") == "TESTE" and
-                     "Fluxo CRM" in str(c.get("nome", ""))))), None)
-                if existente:
-                    return self.reply({"ok": True, "estado": estado,
-                                       "conversa": existente,
-                                       "duplicado_evitado": True})
+            if not isinstance(d, dict):
+                return self.reply({"error": "Conversa inválida."}, 400)
+            eh_teste = path.endswith("/teste") or bool(d.get("teste"))
+            chave = d.get("chave_idempotencia")
+            if "chave_idempotencia" in d and (
+                    not isinstance(chave, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,80}", chave)):
+                return self.reply({"error": "Chave de operação inválida."}, 400)
             try:
                 conversa = criar_conversa(
                     d, email_da_sessao(self._token()), teste=eh_teste)
             except ValueError as exc:
                 return self.reply({"error": str(exc)}, 400)
+            existente = next((c for c in estado["conversas"] if c["teste"] == eh_teste and (
+                (chave and c.get("chave_idempotencia") == chave) or
+                (not chave and eh_teste and c.get("palavra_chave") == "TESTE"
+                 and "Fluxo CRM" in c["nome"]))), None)
+            if existente:
+                if (chave and existente.get("assinatura_criacao") and
+                        existente["assinatura_criacao"] != conversa["assinatura_criacao"]):
+                    return self.reply({"error": "Esta operação já registrou outros dados. "
+                                       "Confira a lista antes de iniciar outra conversa."}, 409)
+                return self.reply({"ok": True, "estado": estado,
+                                   "conversa": existente, "duplicado_evitado": True})
             estado["conversas"].append(conversa)
         elif path == "/api/conversas/atualizar":
             indice = next((i for i, c in enumerate(estado["conversas"])
@@ -2112,6 +2317,9 @@ class App(BaseHTTPRequestHandler):
             return self.reply({"error": "Não encontrado."}, 404)
         banco().set("estado", estado)
         banco().auditar(path, email_da_sessao(self._token()), "escrita autorizada")
+        if path in ("/api/conversas", "/api/conversas/teste"):
+            return self.reply({"ok": True, "estado": estado,
+                               "conversa": conversa, "duplicado_evitado": False})
         return self.reply({"ok": True, "estado": estado})
 
 
@@ -2121,7 +2329,12 @@ def main():
     with ThreadingHTTPServer((bind, PORT), App) as servidor:
         print(f"Plataforma escutando em {bind}:{servidor.server_port} producao={PRODUCAO}", flush=True)
         iniciar_sonda()
-        servidor.serve_forever()
+        parar = Event()
+        Thread(target=_periodica, args=(parar,), daemon=True).start()
+        try:
+            servidor.serve_forever()
+        finally:
+            parar.set()
 
 
 

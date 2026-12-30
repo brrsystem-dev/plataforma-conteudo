@@ -1,0 +1,22 @@
+✔ silêncio precisa ser comum a todos os canais e restaurável (9.31542ms)
+✔ ignora pausas curtas e detecta silêncio final (0.720075ms)
+✔ legendas editáveis com limites e tempos do original (1.106977ms)
+✔ zoom fica recortado no quadro e textos nas faixas externas (2.788544ms)
+✔ somente formatos aceitos pelo navegador (1.038233ms)
+✔ CSV com aspas, acentos, zero e células vazias (9.786996ms)
+✔ JSON sem métrica não inventa desempenho (2.048114ms)
+✔ recusa esquema ambíguo ou números inválidos (1.155553ms)
+✔ SRT, BOM, milissegundos, quebras e edição (5.38789ms)
+✔ VTT com nota, identificador e configuração de posição externa ignorada (12.950094ms)
+✔ transcrição só admite pacote pt-BR presente e modo local (2.983009ms)
+✔ cópia portátil conserva mídia e dados importados, rejeita arquivo truncado (7.170983ms)
+✔ preparo exige aprovação individual e revisão, sem efeito sobre calendário ou peça (2.718105ms)
+✔ cópia sem MIME conserva os bytes e continua recusando tipo não audiovisual (3.393227ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 326.181852

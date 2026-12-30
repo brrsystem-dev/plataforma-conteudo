@@ -66,8 +66,9 @@ async function carregar() {
     $("#login").classList.add("hidden");
     $("#app").classList.remove("hidden");
     $("#usuario").textContent = D.usuario || "";
-    $("#persistencia").textContent = D.infraestrutura_pendente
-      ? "Infraestrutura pendente" : "Postgres conectado";
+    const banco = D.persistencia === "postgres" ? "Postgres conectado"
+      : D.persistencia === "sqlite-dev" ? "SQLite local" : "Banco não identificado";
+    $("#persistencia").textContent = D.infraestrutura_pendente ? "Infraestrutura pendente" : banco;
     const aviso = $("#infra-aviso");
     aviso.textContent = D.aviso_infraestrutura || "";
     aviso.classList.toggle("hidden", !D.aviso_infraestrutura);
@@ -771,6 +772,8 @@ function cardConversa(c) {
   </article>`;
 }
 
+// Uma intenção pendente por aba. Nunca gravar os campos do CRM no navegador.
+const CHAVE_CONVERSA = "crm-intencao-v1";
 function renderConversas() {
   const pecas = D.estado.pecas.filter(p => !p.teste);
   $("[data-painel=conversas]").innerHTML = `
@@ -804,7 +807,12 @@ function renderConversas() {
       `<option value="${e}">${esc(rotuloEtapa(e))}</option>`).join("")}</select></label>
     <label>Próxima ação<input name="proxima_acao" maxlength="200"></label>
     <label>Próximo retorno<input name="proximo_retorno" type="date"></label>
-  </div><div class="acoes"><button class="primario" type="submit">Registrar conversa</button></div></form>
+  </div><div class="acoes"><button class="primario" type="submit">Registrar conversa</button></div>
+  <div id="conv-pendente" hidden>
+    <p role="status">Há um envio sem confirmação nesta aba. Reenvie os mesmos dados
+    para recuperar o registro ou confira a lista antes de iniciar outra interação.</p>
+    <button type="button" id="conv-nova">Iniciar outra interação</button>
+  </div></form>
   <div class="filtros">
     <input id="c-q" type="search" placeholder="Buscar nome, palavra, região" aria-label="Buscar conversa">
     <select id="c-etapa" aria-label="Filtrar por etapa"><option value="">Todas as etapas</option>
@@ -843,6 +851,22 @@ function renderConversas() {
   ["c-q", "c-etapa", "c-origem", "c-teste"].forEach(id =>
     $("#" + id).addEventListener("input", desenha));
   desenha();
+  const aviso = $("#conv-pendente");
+  try {
+    aviso.hidden = !sessionStorage.getItem(CHAVE_CONVERSA);
+  } catch {
+    // A indisponibilidade do armazenamento não deve impedir a leitura do CRM.
+  }
+  $("#conv-nova").onclick = () => {
+    if (emAndamento.has("form-conversa")) return;
+    try {
+      sessionStorage.removeItem(CHAVE_CONVERSA);
+    } catch {
+      return mostrarErro("Libere o armazenamento desta aba para iniciar outra interação.");
+    }
+    aviso.hidden = true;
+    mostrarErro("");
+  };
   protegerFormulario($("#form-conversa"), "form-conversa",
     "Registrando conversa…", async e => {
     try {
@@ -853,9 +877,25 @@ function renderConversas() {
         palavra_chave: f.palavra_chave, canal: f.canal,
         atribuicao: f.publicacao_id ? "comprovada" : "desconhecida" };
       if (peca && f.modo === "desconhecido" && peca.modo) f.modo = peca.modo;
+      try {
+        f.chave_idempotencia = sessionStorage.getItem(CHAVE_CONVERSA) || crypto.randomUUID();
+        sessionStorage.setItem(CHAVE_CONVERSA, f.chave_idempotencia);
+      } catch {
+        return mostrarErro("Envio não iniciado. Use uma conexão segura e libere o armazenamento desta aba.");
+      }
       const j = await api("/api/conversas", f);
-      D.estado = j.estado; await recarregarEstado(); abrirAba("conversas");
-    } catch (err) { mostrarErro(err.message); }
+      if (!j.ok || !j.estado || j.conversa?.chave_idempotencia !== f.chave_idempotencia)
+        throw new Error("O servidor não confirmou esta operação.");
+      D.estado = j.estado;
+      await recarregarEstado();
+      sessionStorage.removeItem(CHAVE_CONVERSA);
+      $("#conv-pendente").hidden = true;
+      mostrarErro("");
+      abrirAba("conversas");
+    } catch (err) {
+      aviso.hidden = false;
+      mostrarErro(err.message);
+    }
   });
 }
 
@@ -1073,15 +1113,16 @@ async function tratarClique(e) {
     if (detalhe) {
       detalheId = detalhe.dataset.detalhe; renderTudo(); abrirAba("criar"); return;
     }
+    const versaoAtual = id => D.estado.pecas.find(p => p.id === id)?.versao;
     const status = e.target.closest("[data-status]");
     if (status) {
       const j = await api("/api/pecas/status",
-        { id: status.dataset.id, status: status.dataset.status });
+        { id: status.dataset.id, versao_esperada: versaoAtual(status.dataset.id), status: status.dataset.status });
       D.estado = j.estado; renderTudo(); return;
     }
     const exportar = e.target.closest("[data-exportar]");
     if (exportar) {
-      const j = await api("/api/pecas/exportar", { id: exportar.dataset.exportar });
+      const j = await api("/api/pecas/exportar", { id: exportar.dataset.exportar, versao_esperada: versaoAtual(exportar.dataset.exportar) });
       const blob = new Blob([JSON.stringify(j.pacote, null, 2)],
         { type: "application/json" });
       const a = document.createElement("a");
@@ -1092,7 +1133,7 @@ async function tratarClique(e) {
     const restaurar = e.target.closest("[data-restaurar]");
     if (restaurar) {
       const j = await api("/api/pecas/restaurar-versao",
-        { id: restaurar.dataset.restaurar, versao: Number(restaurar.dataset.versao) });
+        { id: restaurar.dataset.restaurar, versao_esperada: versaoAtual(restaurar.dataset.restaurar), versao: Number(restaurar.dataset.versao) });
       D.estado = j.estado; renderTudo(); abrirAba("criar"); return;
     }
     const usarCal = e.target.closest("[data-usar-cal]");
@@ -1242,7 +1283,7 @@ function renderOficina() {
       else campos.titulo = paginas[0].texto.trim().split("\n")[0].slice(0, 80);
       if (f.has("aplicar")) campos.arte = { ...p.arte, kit: lerKit() };
       try {
-        await api("/api/pecas/atualizar", { id: p.id, campos });
+        await api("/api/pecas/atualizar", { id: p.id, versao_esperada: p.versao, campos });
         await recarregarEstado();
       } catch (erro) { mostrarErro(erro.message); }
     });
