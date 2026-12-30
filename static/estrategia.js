@@ -100,6 +100,7 @@ function renderEstrategia() {
       <button type="submit" ${pecas.length?"":"disabled"}>Comparar alterações</button><div id="r7-diff"></div></form>
     <section><h3>Insights da conta</h3><div class="r7-insights">${insights.map(([k,v])=>`<article class="card"><strong>${k}</strong><p>${esc(v)}</p></article>`).join("")}</div>
     <p class="meta">Leitura de pautas e pendências, sem testes do CRM. Esses registros são insuficientes para estimar alcance ou conversão.</p></section>`;
+  laboratorioEditorial(raiz,pecas);
   const aviso = $("#r7-aviso");
   function abrir(i) {
     $$(".r7-bloco",raiz).forEach((el,j)=>el.classList.toggle("hidden",i!==j));
@@ -199,4 +200,60 @@ function renderEstrategia() {
     const form = $("#r7-"+acao);
     protegerFormulario(form,"r7-"+acao,"Aguarde…",()=>salvar(acao==="refinar"?"preview":acao,Object.fromEntries(new FormData(form))));
   }
+}
+
+function laboratorioEditorial(raiz,pecas) {
+  const lab = D.laboratorio;
+  if(!lab) return;
+  const box=document.createElement("details");
+  box.className="card";
+  const campo=(nome,rotulo,lista)=>`<label>${rotulo}<select name="${nome}">${lista.map(x=>`<option>${esc(x)}</option>`).join("")}</select></label>`;
+  const gerados=pecas.filter(p=>p.motor==="local-v1");
+  box.innerHTML=`<summary>Laboratório de campanhas</summary>
+    <p>Regras locais e referências da Bíblia. Confira as fontes e a vigência antes de usar.</p>
+    <form id="campanha-local" class="grade-2">
+    ${campo("tema","Decisão de compra",lab.temas)}
+    ${campo("publico","Para quem",lab.publicos)}
+    ${campo("formato","Formato",lab.formatos)}
+    <label>Abertura<select name="estilo"><option value="">Preferida · ${esc(lab.sugestao)}</option>
+    <option value="pergunta">Pergunta</option><option value="exemplo">Exemplo</option></select></label>
+    <button class="primario" type="submit">Criar rascunho</button>
+    <button type="button" id="comparar-campanha">Comparar duas opções</button></form>
+    <div class="grade-2" id="alternativas-campanha"></div>
+    <p role="status" class="resultado-lab"></p>
+    <p class="meta">Cada escolha conta uma vez na sugestão de abertura. Não aprova a peça.</p>
+    ${gerados.map(p=>`<article><h4>${esc(p.titulo)} · ${esc(p.formato)}</h4>
+    <p>${esc(p.roteiro).replaceAll("\n","<br>")}</p>
+    <p class="meta">${p.referencias.map(esc).join(" · ")}</p>
+    <button data-detalhe="${esc(p.id)}">Revisar</button>
+    <button data-preferencia="${esc(p.id)}">${D.estado.preferencias_editoriais?.[p.id]?"Esquecer preferência":"Preferir esta abertura"}</button></article>`).join("")}`;
+  raiz.querySelector("header").after(box);
+  async function executar(rota,dados) {
+    try {
+      await api("/api/estrategia/"+rota,dados);
+      await recarregarEstado();
+      $("#campanha-local").closest("details").open=true;
+      $(".resultado-lab").textContent=rota==="campanha"?"Rascunho salvo.":"Preferência atualizada.";
+    } catch(e) { $(".resultado-lab",box).textContent=e.message; }
+  }
+  protegerFormulario($("form",box),"campanha","Criando…",e=>executar("campanha",Object.fromEntries(new FormData(e.target))));
+  const comparar=$("#comparar-campanha",box), area=$("#alternativas-campanha",box);
+  const form=$("#campanha-local",box);
+  form.oninput=()=>area.replaceChildren();
+  comparar.onclick=()=>acaoCritica(comparar,"comparar","Preparando…",async()=>{
+    const dados=Object.fromEntries(new FormData(form));
+    try{
+      const {opcoes}=await api("/api/estrategia/comparar",dados);
+      if(JSON.stringify(dados)!==JSON.stringify(Object.fromEntries(new FormData(form))))return;
+      area.innerHTML=opcoes.map((p,i)=>`<article class="card"><h4>Opção ${i?"B":"A"}</h4>
+        <p>${esc(p.roteiro).replaceAll("\n","<br>")}</p>
+        <button type="button">Salvar esta opção como rascunho</button></article>`).join("");
+      $$("button",area).forEach((b,i)=>b.onclick=()=>acaoCritica(b,"campanha","Salvando…",
+        ()=>executar("campanha",{...dados,estilo:opcoes[i].estilo})));
+    }catch(e){$(".resultado-lab",box).textContent=e.message;}
+  });
+  for(const b of $$("[data-preferencia]",box)) b.onclick=()=>{
+    const p=gerados.find(x=>x.id===b.dataset.preferencia);
+    return acaoCritica(b,"pref","Salvando…",()=>executar("preferencia",{id:p.id,versao:p.versao,usar:!D.estado.preferencias_editoriais?.[p.id]}));
+  };
 }

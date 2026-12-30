@@ -1,0 +1,65 @@
+{
+  "chromium": "156.0.8078.79",
+  "ensaios": [
+    {
+      "largura": 360,
+      "altura": 844,
+      "erros": [],
+      "combinacoes": 12,
+      "png_igual": true,
+      "restaurada": 3,
+      "copia_rascunho": true,
+      "foto": false
+    },
+    {
+      "largura": 390,
+      "altura": 844,
+      "erros": [],
+      "combinacoes": 12,
+      "png_igual": true,
+      "restaurada": 3,
+      "copia_rascunho": true,
+      "foto": true
+    },
+    {
+      "largura": 430,
+      "altura": 844,
+      "erros": [],
+      "combinacoes": 12,
+      "png_igual": true,
+      "restaurada": 3,
+      "copia_rascunho": true,
+      "foto": false
+    },
+    {
+      "largura": 768,
+      "altura": 1000,
+      "erros": [],
+      "combinacoes": 12,
+      "png_igual": true,
+      "restaurada": 3,
+      "copia_rascunho": true,
+      "foto": false
+    },
+    {
+      "largura": 1366,
+      "altura": 1000,
+      "erros": [],
+      "combinacoes": 12,
+      "png_igual": true,
+      "restaurada": 3,
+      "copia_rascunho": true,
+      "foto": false
+    },
+    {
+      "largura": 1920,
+      "altura": 1000,
+      "erros": [],
+      "combinacoes": 12,
+      "png_igual": true,
+      "restaurada": 3,
+      "copia_rascunho": true,
+      "foto": false
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+@media(min-width:901px){.sidebar{overflow-y:auto;scrollbar-width:thin}}
+main:has(.studio:not(.hidden)){max-width:1680px}
+.studio{--e-ink:#18342d;--e-rule:#d9ded8;--e-accent:#eed07a;--e-radius:12px;
+  font-size:.9rem;line-height:1.4;color:var(--e-ink);container-type:inline-size}
+.studio *{min-width:0}
+.studio :is(input,button,textarea,select){border-radius:8px;font-size:.86rem;padding:.45rem .63rem}
+.studio button{font-weight:600}
+.studio button[aria-pressed=true],.studio .save{background:var(--e-ink);color:white}
+.studio button:hover:not(:disabled){box-shadow:0 1px 4px #17342d22}
+.studio .primary{background:var(--e-accent);border-color:#d3ac3e}
+.studio .strip{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.studio .strip>*{flex:auto}
+.studio .strip>label{flex:1 1 120px}
+.studio .heading{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center}
+.studio #ed-title{background:none;border:0;border-bottom:1px solid var(--e-rule);border-radius:0;
+  padding:0;font-size:clamp(1.25rem,3cqw,2rem);font-weight:700;color:var(--e-ink)}
+.studio .project{flex:1 1 220px}
+.studio .kicker{font-size:.72rem;text-transform:uppercase;letter-spacing:.11em;font-weight:700;color:#526860}
+.studio .workspace{display:grid;grid-template-columns:195px minmax(0,1fr) 262px;align-items:start;gap:12px}
+.studio .panel{background:white;border:1px solid var(--e-rule);padding:14px;border-radius:var(--e-radius);display:grid;gap:12px}
+.studio .bench{display:grid;gap:12px;background:radial-gradient(#c3cec5 .8px,transparent .9px) 0 0/15px 15px,#e2e9e4;
+  border-radius:var(--e-radius);padding:15px;align-content:start}
+.studio .viewport{overflow:auto;max-height:68vh;overscroll-behavior:contain;padding:4px}
+.studio .board{position:relative;margin:auto;max-width:100%}
+.studio canvas{display:block;width:100%;height:auto;touch-action:none;box-shadow:0 3px 10px #133a3033}
+.studio #ed-marker{position:absolute;outline:2px solid #1987fa;box-shadow:inset 0 0 0 1px white;pointer-events:none}
+.studio .guides:before{content:'';position:absolute;inset:4% 5% 9%;border:1px dashed #65accd;pointer-events:none}
+.studio .pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.studio .panel label{font-size:.8rem;color:#405950}
+.studio .panel small,.studio small{color:#44574e;font-size:.8rem}
+.studio .stack{display:grid;gap:6px}
+.studio .layer{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;text-align:left}
+.studio #ed-pages{display:flex;gap:5px;overflow:auto}
+.studio #ed-pages button{flex:none;min-width:44px}
+.studio #ed-note{background:white;padding:10px 14px;border-radius:8px;border-left:4px solid #779889}
+.studio #ed-note.error{color:#852824;border-color:#ac3924}
+.studio :is(summary,label[for=ed-image]){cursor:pointer;font-weight:700}
+.studio details[open] summary{margin-bottom:10px}
+.studio .fine{display:flex;align-items:center;gap:6px}
+.studio .fine input{width:20px;min-height:20px}
+.studio .ed-status{padding:.3rem .65rem;color:#1e483d;background:#e4eee7;border-radius:16px}
+.studio [hidden]{display:none!important}
+.studio .schemes{display:grid;gap:8px}
+.studio .scheme{display:flex;align-items:center;gap:8px;text-align:left}
+.studio .swatch{width:24px;height:30px;border-radius:3px;flex:none}
+@container(max-width:860px){
+ .studio .workspace{grid-template-columns:minmax(0,1fr) 245px}
+ .studio .library{grid-column:1/-1;grid-row:2;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container(max-width:630px){
+ .studio .workspace{grid-template-columns:minmax(0,1fr)}
+ .studio .library{display:block}
+ .studio .library>*+*{margin-top:10px}
+ .studio .schemes{grid-template-columns:1fr 1fr}
+ .studio .bench{padding:9px}
+ .studio .viewport{max-height:52vh}
+ .studio .heading .strip{width:100%}
+ .studio #ed-note{margin:8px 0}
+}
+.studio #ed-files button{overflow-wrap:anywhere;text-align:left}
+.studio :focus-visible{outline:3px solid #166dce;outline-offset:2px}
+@container(max-width:630px){
+ .studio .heading{gap:7px}
+ .studio .heading .strip{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+ .studio .heading .strip button{grid-column:span 2}
+ .studio .heading .strip button:nth-child(n+4){grid-column:span 3}
+ .studio .heading .strip button{padding-inline:4px}
+ .studio .kicker{font-size:.68rem}
+ .studio #ed-title{min-height:36px;font-size:1.1rem}
+ .studio #ed-note{font-size:.82rem;padding:6px 10px}
+ .studio .board{max-width:min(100%,36dvh)}
+ .studio #ed-marker{outline-width:1px}
+}

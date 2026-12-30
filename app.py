@@ -15,8 +15,7 @@ Segurança:
   produção, HMAC e validade de 12 horas. CSRF nas escritas.
 - Nenhum segredo no código ou em log.
 """
-from contextlib import contextmanager
-from threading import local
+from functools import lru_cache
 import hashlib
 import hmac
 import json
@@ -35,6 +34,15 @@ from concurrent.futures import Future
 from threading import Event, Lock, Thread
 from urllib.parse import parse_qs, urlencode, urlparse
 
+from backend import crm_repo, projects, editorial_local
+from backend.database import (
+    Database, BancoIndisponivel, database_url_valida, SCHEMA_VERSAO, MIGRACOES,
+    PG_CONNECT_S, PG_SQL_MS, HEALTH_WAIT_S, HEALTH_MAX_AGE_S, HEALTH_PERIOD_S,
+    MAX_ATIVOS, MAX_MINIATURA_BYTES, MAX_MINIATURAS_TOTAL_BYTES, MAX_UPLOAD_BYTES, MAX_LOTE_ATIVOS,
+)
+from backend.crm import (AMOSTRA_MINIMA, ETAPAS_CRM, _agora, _txt,
+                         atualizar_conversa, criar_conversa, filtrar_conversas,
+                         indicadores, normalizar_conversa, validar_dados_minimos)
 import oficina
 import estrategia
 import carrossel
@@ -75,42 +83,6 @@ CONFLITOS = [
 ]
 
 # ---------------------------------------------------------------- persistência
-SCHEMA_VERSAO = 3
-MIGRACOES = [
-    (1, "estado chave/valor"),
-    (2, "auditoria e versao de schema"),
-    (3, "ativos privados com miniatura webp e metadados"),
-]
-PG_CONNECT_S = 2
-PG_SQL_MS = 1500
-HEALTH_WAIT_S = 0.65
-HEALTH_MAX_AGE_S = 3
-HEALTH_PERIOD_S = 15
-
-MAX_ATIVOS = 95
-MAX_MINIATURA_BYTES = 120_000
-MAX_MINIATURAS_TOTAL_BYTES = 12_000_000
-MAX_UPLOAD_BYTES = 8_000_000
-MAX_LOTE_ATIVOS = 4
-
-
-class BancoIndisponivel(RuntimeError):
-    """Persistência indisponível sem expor URL, credencial ou dado sensível."""
-
-
-def database_url_valida(url):
-    """Aceita somente URL Postgres completa; não devolve nem registra a URL."""
-    try:
-        u = urlparse((url or "").strip())
-        return bool(
-            u.scheme in {"postgres", "postgresql"}
-            and u.hostname and u.username and u.path.strip("/")
-            and not u.fragment
-        )
-    except (ValueError, AttributeError):
-        return False
-
-
 def infraestrutura_status(url=None, producao=None):
     url = DATABASE_URL if url is None else url
     producao = PRODUCAO if producao is None else producao
@@ -129,191 +101,12 @@ def infraestrutura_status(url=None, producao=None):
     }
 
 
-class Banco:
-    """Estado JSON com schema idempotente.
-
-    Produção exige Postgres. SQLite existe somente para desenvolvimento e
-    testes locais explicitamente fora de produção.
-    """
+class Banco(Database):
+    """Fachada compatível com as ferramentas e os testes da plataforma."""
 
     def __init__(self, url="", caminho=None, producao=None):
-        self._local = local()
-        self.url = (url or "").strip()
-        self.producao = PRODUCAO if producao is None else producao
-        self.caminho = caminho or env_limpa("PLATAFORMA_DB", str(BASE / "plataforma.db"))
-        if self.producao and not database_url_valida(self.url):
-            raise BancoIndisponivel("DATABASE_URL Postgres válida é obrigatória em produção.")
-        if self.url and not database_url_valida(self.url):
-            raise BancoIndisponivel("DATABASE_URL inválida; esperado Postgres.")
-        self._init()
-
-    @property
-    def tipo(self):
-        return "postgres" if self.url else "sqlite-dev"
-
-    def _conn(self):
-        if self.url:
-            try:
-                import psycopg
-            except ImportError as exc:
-                raise BancoIndisponivel("Driver Postgres indisponível.") from exc
-            try:
-                return psycopg.connect(self.url, connect_timeout=PG_CONNECT_S)
-            except Exception as exc:
-                raise BancoIndisponivel("Postgres indisponível.") from exc
-        conn = sqlite3.connect(self.caminho)
-        conn.row_factory = sqlite3.Row
-        return conn
-
-    @property
-    def ph(self):
-        return "%s" if self.url else "?"
-
-    def _init(self):
-        try:
-            with self._conn() as c:
-                if self.url:
-                    c.execute(f"SET LOCAL statement_timeout = {PG_SQL_MS}")
-                c.execute("CREATE TABLE IF NOT EXISTS estado (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)")
-                c.execute("CREATE TABLE IF NOT EXISTS schema_migrations (versao INTEGER PRIMARY KEY, descricao TEXT NOT NULL, aplicada_em TEXT NOT NULL)")
-                c.execute("CREATE TABLE IF NOT EXISTS audit_logs (id INTEGER PRIMARY KEY, evento TEXT NOT NULL, ator TEXT NOT NULL, detalhe TEXT NOT NULL, criado_em TEXT NOT NULL)" if not self.url else "CREATE TABLE IF NOT EXISTS audit_logs (id BIGSERIAL PRIMARY KEY, evento TEXT NOT NULL, ator TEXT NOT NULL, detalhe TEXT NOT NULL, criado_em TEXT NOT NULL)")
-                c.execute("CREATE TABLE IF NOT EXISTS ativos (id TEXT PRIMARY KEY, metadados TEXT NOT NULL, miniatura " + ("BYTEA" if self.url else "BLOB") + " NOT NULL)")
-                agora = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-                for versao, descricao in MIGRACOES:
-                    c.execute(
-                        f"INSERT INTO schema_migrations (versao, descricao, aplicada_em) VALUES ({self.ph},{self.ph},{self.ph}) ON CONFLICT(versao) DO NOTHING",
-                        (versao, descricao, agora),
-                    )
-        except BancoIndisponivel:
-            raise
-        except Exception as exc:
-            raise BancoIndisponivel("Falha ao preparar schema de persistência.") from exc
-
-    def saude(self):
-        etapa = "conexao"
-        try:
-            with self._conn() as c:
-                if self.url:
-                    c.execute(f"SET LOCAL statement_timeout = {PG_SQL_MS}")
-                etapa = "consulta"
-                c.execute("SELECT 1")
-                cur = c.execute("SELECT MAX(versao) FROM schema_migrations")
-                versao = cur.fetchone()[0]
-            return {"ok": versao == SCHEMA_VERSAO, "persistencia": self.tipo,
-                    "schema_versao": versao, "infraestrutura_pendente": versao != SCHEMA_VERSAO}
-        except Exception:
-            return {"ok": False, "persistencia": "indisponivel",
-                    "schema_versao": None, "infraestrutura_pendente": True, "estado": etapa}
-
-    @contextmanager
-    def _sessao(self):
-        ativa = getattr(self._local, "conexao", None)
-        if ativa is not None:
-            yield ativa
-            return
-        c = self._conn()
-        try:
-            with c:
-                yield c
-        except Exception as exc:
-            if self.url:
-                import psycopg
-                if isinstance(exc, psycopg.Error):
-                    raise BancoIndisponivel("Transação indisponível.") from exc
-            raise
-        finally:
-            if not self.url:  # psycopg fecha ao sair do contexto
-                c.close()
-
-    @contextmanager
-    def transacao(self):
-        """Uma unidade de trabalho por thread, inclusive durante provas de backup."""
-        if getattr(self._local, "conexao", None) is not None:
-            yield
-            return
-        with self._sessao() as c:
-            if self.url:
-                c.execute(f"SET LOCAL statement_timeout = {PG_SQL_MS}")
-                # Inclui o primeiro acesso, quando ainda não há linha para FOR UPDATE.
-                c.execute("LOCK TABLE estado, ativos IN SHARE ROW EXCLUSIVE MODE")
-            else:
-                c.execute("BEGIN IMMEDIATE")
-            self._local.conexao = c
-            try:
-                yield
-            finally:
-                del self._local.conexao
-
-    def get(self, chave, padrao):
-        try:
-            with self._sessao() as c:
-                cur = c.execute(f"SELECT valor FROM estado WHERE chave={self.ph}", (chave,))
-                row = cur.fetchone()
-        except BancoIndisponivel:
-            raise
-        except Exception as exc:
-            raise BancoIndisponivel("Falha ao ler persistência.") from exc
-        return padrao if not row else json.loads(row[0])
-
-    def set(self, chave, valor):
-        sql = (f"INSERT INTO estado (chave, valor) VALUES ({self.ph},{self.ph}) "
-               "ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor")
-        try:
-            with self._sessao() as c:
-                c.execute(sql, (chave, json.dumps(valor, ensure_ascii=False)))
-        except BancoIndisponivel:
-            raise
-        except Exception as exc:
-            raise BancoIndisponivel("Falha ao gravar persistência.") from exc
-
-    def auditar(self, evento, ator, detalhe):
-        # Somente metadado operacional curto; nunca token, documento ou payload.
-        try:
-            with self._sessao() as c:
-                c.execute(
-                    f"INSERT INTO audit_logs (evento, ator, detalhe, criado_em) VALUES ({self.ph},{self.ph},{self.ph},{self.ph})",
-                    (str(evento)[:60], str(ator)[:120], str(detalhe)[:200],
-                     time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())),
-                )
-        except Exception as exc:
-            if getattr(self._local, "conexao", None) is not None:
-                raise BancoIndisponivel("Falha na auditoria da transação.") from exc
-
-    def salvar_ativo(self, ativo_id, metadados, miniatura_bytes):
-        if len(miniatura_bytes) > MAX_MINIATURA_BYTES:
-            raise ValueError("Miniatura acima do limite privado.")
-        sql = (f"INSERT INTO ativos (id, metadados, miniatura) VALUES ({self.ph},{self.ph},{self.ph}) "
-               "ON CONFLICT(id) DO UPDATE SET metadados=excluded.metadados, miniatura=excluded.miniatura")
-        with self._sessao() as c:
-            c.execute(sql, (ativo_id, json.dumps(metadados, ensure_ascii=False), miniatura_bytes))
-
-    def obter_ativo(self, ativo_id):
-        with self._sessao() as c:
-            cur = c.execute(f"SELECT metadados, miniatura FROM ativos WHERE id={self.ph}", (ativo_id,))
-            row = cur.fetchone()
-        if not row:
-            return None
-        return json.loads(row[0]), bytes(row[1])
-
-    def listar_ativos(self):
-        with self._sessao() as c:
-            cur = c.execute("SELECT metadados, miniatura FROM ativos ORDER BY id")
-            rows = cur.fetchall()
-        return [(json.loads(r[0]), bytes(r[1])) for r in rows]
-
-    def listar_metadados_ativos(self):
-        with self._sessao() as c:
-            cur = c.execute("SELECT metadados FROM ativos ORDER BY id")
-            rows = cur.fetchall()
-        return [json.loads(r[0]) for r in rows]
-
-    def uso_miniaturas(self):
-        metadados = self.listar_metadados_ativos()
-        total = sum(int(a.get("miniatura_bytes") or 0) for a in metadados)
-        return {"ativos": len(metadados), "miniaturas_bytes": total,
-                "limite_ativos": MAX_ATIVOS,
-                "limite_bytes": MAX_MINIATURAS_TOTAL_BYTES,
-                "restante_bytes": max(0, MAX_MINIATURAS_TOTAL_BYTES - total)}
+        super().__init__(url, caminho or env_limpa("PLATAFORMA_DB", str(BASE / "plataforma.db")),
+                         PRODUCAO if producao is None else producao)
 
 
 def _checksum_backup(estado, ativos):
@@ -333,6 +126,7 @@ def _exportar_backup(banco_obj):
     privado e fora do Git; original nunca entra no backup nem no repositório.
     """
     estado = normalizar_estado(banco_obj.get("estado", estado_padrao()))
+    projects.backup(banco_obj, estado)
     ativos = []
     for metadados, miniatura in banco_obj.listar_ativos():
         ativos.append({**metadados,
@@ -372,6 +166,7 @@ def _restaurar_backup(banco_obj, backup):
         metadados = {k: v for k, v in ativo.items()
                      if k not in {"miniatura_base64", "miniatura_sha256"}}
         banco_obj.salvar_ativo(str(ativo["id"]), metadados, miniatura)
+    projects.restore(banco_obj, estado)
     banco_obj.set("estado", estado)
     return estado
 
@@ -850,9 +645,16 @@ def sincronizar_ativo(banco_obj, estado, item):
     return metadados, ativo_id in existentes
 
 
+@lru_cache(maxsize=1)
+def _acervo_arquivo(path, versao):
+    """Só dados editoriais estáticos, tratados como leitura pelos consumidores."""
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 def carregar_base():
     if DATA_FILE.exists():
-        return json.loads(DATA_FILE.read_text(encoding="utf-8"))
+        stat = DATA_FILE.stat()
+        return _acervo_arquivo(DATA_FILE, (stat.st_ino, stat.st_mtime_ns, stat.st_size))
     return {"esteira": [], "biblia": [], "galeria": [], "calendario_janeiro": []}
 
 
@@ -867,181 +669,10 @@ def carregar_base():
 # P5 resultados: só registros existentes. Ausência de registro não é zero,
 # teste não conta, origem desconhecida não recebe atribuição e comparação
 # presencial/faceless só conclui com amostra suficiente.
-ETAPAS_CRM = ["recepcao", "qualificacao", "simulacao", "selecao",
-              "visita_agendada", "visita_realizada", "proposta", "negociacao",
-              "venda", "pos_venda", "indicacao", "perdido"]
-_ETAPA_LEGADO = {"visita": "visita_agendada", "pos-venda": "pos_venda"}
 STATUS_CALENDARIO = ["planejado", "rascunho", "producao", "revisao",
                      "bloqueado", "aguardando_aprovacao", "aprovado",
                      "exportado", "publicado"]
 STATUS_DERIVADOS = ("aprovado", "exportado", "publicado")
-AMOSTRA_MINIMA = 10
-_CAMPOS_PROIBIDOS_CRM = {"cpf", "rg", "cnpj", "documento", "documentos",
-                         "conta", "conta_bancaria", "banco", "senha", "cartao",
-                         "holerite", "extrato", "comprovante"}
-_CPF_RE = re.compile(r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b")
-
-
-def _agora():
-    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-
-
-def _txt(valor, limite=200):
-    return str(valor or "").strip()[:limite]
-
-
-def validar_dados_minimos(dados):
-    """CRM guarda o mínimo para vender; documento completo nunca entra."""
-    if isinstance(dados, dict):
-        for chave, valor in dados.items():
-            if str(chave).strip().lower() in _CAMPOS_PROIBIDOS_CRM:
-                raise ValueError(
-                    "CRM é de dados mínimos: documento completo, CPF, conta ou "
-                    "comprovante não entram na plataforma.")
-            validar_dados_minimos(valor)
-    elif isinstance(dados, list):
-        for item in dados:
-            validar_dados_minimos(item)
-    elif isinstance(dados, str) and _CPF_RE.search(dados):
-        raise ValueError("CRM é de dados mínimos: CPF não entra na plataforma.")
-
-
-def _qualificacao_bruta(d):
-    q = d.get("qualificacao") if isinstance(d.get("qualificacao"), dict) else {}
-    return {
-        # Faixa, não valor exato de renda; FGTS/documentos só como status.
-        "renda_faixa": _txt(q.get("renda_faixa") or d.get("renda_faixa"), 60),
-        "fgts": _txt(q.get("fgts") or d.get("fgts") or "nao_informado", 30),
-        "regiao": _txt(q.get("regiao") or d.get("regiao"), 80),
-        "prazo": _txt(q.get("prazo") or d.get("prazo"), 60),
-        "documentos_status": _txt(
-            q.get("documentos_status") or d.get("documentos_status")
-            or "nao_informado", 30),
-    }
-
-
-def _esta_qualificado(q):
-    return bool(q.get("renda_faixa") and q.get("regiao") and q.get("prazo")
-                and q.get("fgts") not in ("", "nao_informado"))
-
-
-def normalizar_conversa(original):
-    c = dict(original or {})
-    origem = c.get("origem") if isinstance(c.get("origem"), dict) else {}
-    palavra = _txt(origem.get("palavra_chave") or c.get("palavra_chave"), 30).upper()
-    publicacao_id = _txt(origem.get("publicacao_id") or c.get("publicacao_id"), 60)
-    atribuicao = _txt(origem.get("atribuicao") or c.get("atribuicao"), 30)
-    if atribuicao not in ("comprovada", "desconhecida"):
-        # Só é comprovada quando a publicação de origem está identificada.
-        atribuicao = "comprovada" if publicacao_id else "desconhecida"
-    etapa = _ETAPA_LEGADO.get(_txt(c.get("etapa"), 30), _txt(c.get("etapa"), 30))
-    if etapa not in ETAPAS_CRM:
-        etapa = "recepcao"
-    qualificacao = _qualificacao_bruta(c)
-    visita = c.get("visita") if isinstance(c.get("visita"), dict) else {}
-    proposta = c.get("proposta") if isinstance(c.get("proposta"), dict) else {}
-    perda = c.get("perda") if isinstance(c.get("perda"), dict) else {}
-    indicacao = c.get("indicacao") if isinstance(c.get("indicacao"), dict) else {}
-    modo = _txt(c.get("modo"), 30)
-    return {
-        "id": _txt(c.get("id"), 60) or secrets.token_hex(6),
-        "nome": _txt(c.get("nome"), 120),
-        "teste": bool(c.get("teste", False)),
-        "origem": {
-            "publicacao_id": publicacao_id,
-            "publicacao_titulo": _txt(origem.get("publicacao_titulo"), 200),
-            "palavra_chave": palavra,
-            "canal": _txt(origem.get("canal") or c.get("canal"), 40),
-            "atribuicao": atribuicao,
-        },
-        "palavra_chave": palavra,
-        "qualificacao": qualificacao,
-        "qualificado": _esta_qualificado(qualificacao),
-        "etapa": etapa,
-        "proxima_acao": _txt(c.get("proxima_acao"), 200),
-        "proximo_retorno": _txt(c.get("proximo_retorno"), 10),
-        "visita": {"data": _txt(visita.get("data") or c.get("visita_data"), 10),
-                   "realizada": bool(visita.get("realizada", False))},
-        "proposta": {"status": _txt(proposta.get("status") or "nenhuma", 30),
-                     "data": _txt(proposta.get("data"), 10)},
-        "perda": {"motivo": _txt(perda.get("motivo") or c.get("motivo_perda"), 200)},
-        "indicacao": {"pedida": bool(indicacao.get("pedida", False)),
-                      "recebida": bool(indicacao.get("recebida", False)),
-                      "de": _txt(indicacao.get("de"), 120)},
-        "modo": modo if modo in ("presencial", "faceless") else "desconhecido",
-        "duplicado_de": _txt(c.get("duplicado_de"), 60),
-        "chave_idempotencia": _txt(c.get("chave_idempotencia"), 80),
-        "assinatura_criacao": _txt(c.get("assinatura_criacao"), 64),
-        "historico": c.get("historico") if isinstance(c.get("historico"), list) else [],
-        "criado_em": _txt(c.get("criado_em"), 30),
-        "atualizado_em": _txt(c.get("atualizado_em"), 30),
-    }
-
-
-def criar_conversa(dados, ator, teste=False):
-    validar_dados_minimos(dados)
-    conversa = normalizar_conversa(dados)
-    conversa["id"] = secrets.token_hex(6)
-    conversa["assinatura_criacao"] = ""
-    if conversa["chave_idempotencia"]:
-        # A assinatura é do pedido inicial, não do registro editável.
-        original = json.dumps(dados, sort_keys=True, separators=(",", ":"))
-        conversa["assinatura_criacao"] = hashlib.sha256(original.encode()).hexdigest()
-    conversa["teste"] = bool(teste or dados.get("teste", False))
-    if conversa["teste"] and "TESTE" not in conversa["nome"].upper():
-        conversa["nome"] = ("TESTE CRM (fictício) " + conversa["nome"]).strip()[:120]
-    conversa["criado_em"] = conversa["atualizado_em"] = _agora()
-    conversa["historico"] = [{"em": _agora(), "ator": _txt(ator, 120),
-                              "evento": "criada", "etapa": conversa["etapa"],
-                              "detalhe": "teste fictício isolado" if conversa["teste"]
-                              else "registro manual, sem WhatsApp automático"}]
-    return conversa
-
-
-def atualizar_conversa(conversa, dados, ator):
-    validar_dados_minimos(dados)
-    etapa_antes = conversa["etapa"]
-    mesclado = {**conversa, **{k: v for k, v in dados.items()
-                                if k not in ("id", "teste", "historico",
-                                             "criado_em", "chave_idempotencia",
-                                             "assinatura_criacao")}}
-    for chave in ("origem", "qualificacao", "visita", "proposta", "perda",
-                  "indicacao"):
-        if isinstance(dados.get(chave), dict):
-            mesclado[chave] = {**(conversa.get(chave) or {}), **dados[chave]}
-    nova = normalizar_conversa(mesclado)
-    nova["id"], nova["teste"] = conversa["id"], conversa["teste"]
-    nova["criado_em"] = conversa["criado_em"]
-    nova["atualizado_em"] = _agora()
-    evento = _txt(dados.get("evento"), 200) or (
-        f"etapa {etapa_antes} → {nova['etapa']}"
-        if nova["etapa"] != etapa_antes else "atualizada")
-    nova["historico"] = list(conversa.get("historico") or []) + [{
-        "em": _agora(), "ator": _txt(ator, 120), "evento": evento,
-        "etapa": nova["etapa"],
-        "detalhe": _txt(dados.get("detalhe"), 200)}]
-    return nova
-
-
-def filtrar_conversas(conversas, q="", etapa="", origem="",
-                      incluir_teste=True):
-    q = str(q or "").strip().lower()
-    resultado = []
-    for c in conversas:
-        if not incluir_teste and c.get("teste"):
-            continue
-        if etapa and c.get("etapa") != etapa:
-            continue
-        if origem and origem not in (
-                c["origem"]["palavra_chave"], c["origem"]["publicacao_id"],
-                c["origem"]["canal"], c["origem"]["atribuicao"]):
-            continue
-        if q and q not in json.dumps(c, ensure_ascii=False).lower():
-            continue
-        resultado.append(c)
-    return resultado
-
-
 def _data_iso(bruta):
     texto = _txt(bruta, 10)
     m = re.fullmatch(r"(\d{2})/(\d{2})/(\d{4})", texto)
@@ -1158,143 +789,6 @@ def manifesto_exportacao(peca, estado):
                    "data_fonte": peca.get("data_fonte", ""),
                    "premissas": peca.get("premissas", "")},
         "regra": "Pacote só de versão aprovada pelo Andre. Nada foi publicado.",
-    }
-
-
-def indicadores(estado):
-    """P5: só registro existente conta; ausência de registro não é zero."""
-    conversas = [normalizar_conversa(c) for c in estado.get("conversas", [])]
-    testes = [c for c in conversas if c["teste"]]
-    unicas, duplicidades, vistos = [], 0, set()
-    for c in conversas:
-        if c["teste"]:
-            continue
-        chave = (c["nome"].strip().lower(), c["palavra_chave"])
-        if c["duplicado_de"] or (chave[0] and chave in vistos):
-            duplicidades += 1
-            continue
-        vistos.add(chave)
-        unicas.append(c)
-    total = len(unicas) if unicas else None
-
-    def conta(predicado):
-        return sum(1 for c in unicas if predicado(c)) if unicas else None
-
-    def taxa(numerador):
-        if not unicas or len(unicas) < AMOSTRA_MINIMA:
-            return None
-        return round(numerador / len(unicas), 4)
-
-    qualificadas = conta(lambda c: c["qualificado"])
-    visitas_realizadas = conta(lambda c: c["visita"]["realizada"])
-    propostas = conta(lambda c: c["proposta"]["status"] in
-                      ("enviada", "aceita", "recusada")
-                      or c["etapa"] in ("proposta", "negociacao", "venda",
-                                        "pos_venda"))
-    vendas = conta(lambda c: c["etapa"] in ("venda", "pos_venda", "indicacao"))
-    perdas = [c for c in unicas if c["etapa"] == "perdido"]
-    motivos = {}
-    for c in perdas:
-        motivo = c["perda"]["motivo"] or "sem motivo registrado"
-        motivos[motivo] = motivos.get(motivo, 0) + 1
-    comprovadas = [c for c in unicas if c["origem"]["atribuicao"] == "comprovada"]
-    por_publicacao = {}
-    for c in comprovadas:
-        chave = c["origem"]["publicacao_id"]
-        item = por_publicacao.setdefault(chave, {
-            "publicacao_id": chave,
-            "publicacao_titulo": c["origem"]["publicacao_titulo"],
-            "palavra_chave": c["palavra_chave"], "conversas": 0,
-            "qualificadas": 0})
-        item["conversas"] += 1
-        item["qualificadas"] += 1 if c["qualificado"] else 0
-    por_modo = {}
-    for modo in ("presencial", "faceless", "desconhecido"):
-        grupo = [c for c in unicas if c["modo"] == modo]
-        suficiente = len(grupo) >= AMOSTRA_MINIMA
-        por_modo[modo] = {
-            "conversas": len(grupo) if unicas else None,
-            "qualificadas": sum(1 for c in grupo if c["qualificado"])
-            if unicas else None,
-            "taxa_qualificacao": round(
-                sum(1 for c in grupo if c["qualificado"]) / len(grupo), 4)
-            if suficiente else None,
-            "amostra_suficiente": suficiente,
-            "leitura": "amostra suficiente para comparar" if suficiente
-            else f"amostra insuficiente (mínimo {AMOSTRA_MINIMA}); sem conclusão",
-        }
-    ids_teste = {p.get("id") for p in estado.get("pecas", []) if p.get("teste")}
-    metricas = {k: v for k, v in (estado.get("metricas") or {}).items()
-                if k not in ids_teste}
-    metricas_resumo = None
-    if metricas:
-        metricas_resumo = {campo: sum(int(m.get(campo, 0) or 0)
-                                      for m in metricas.values())
-                           for campo in ("alcance", "salvos",
-                                         "compartilhamentos", "contatos",
-                                         "qualificados", "visitas", "vendas")}
-    if not unicas:
-        recomendacao = {
-            "texto": "Sem recomendação ainda: nenhum registro real de conversa. "
-                     "Ausência de registro não é zero nem resultado ruim.",
-            "evidencia": "0 conversas reais registradas; testes excluídos.",
-            "limite": "Não altera calendário nem gasto."}
-    elif len(unicas) < AMOSTRA_MINIMA:
-        recomendacao = {
-            "texto": "Coletar mais registros antes de concluir ou mudar a pauta.",
-            "evidencia": f"{len(unicas)} conversa(s) real(is); amostra mínima "
-                         f"de {AMOSTRA_MINIMA} para taxa comparável.",
-            "limite": "Taxas ocultas até a amostra mínima; sem alterar "
-                      "calendário nem gasto."}
-    elif taxa(qualificadas) is not None and taxa(qualificadas) < 0.3:
-        recomendacao = {
-            "texto": "Reforçar a qualificação nas três perguntas do pós-post "
-                     "antes de produzir mais peças de atração.",
-            "evidencia": f"{qualificadas} de {len(unicas)} conversas "
-                         "qualificadas nos registros existentes.",
-            "limite": "Leitura dos registros, não previsão; não altera "
-                      "calendário nem gasto automaticamente."}
-    else:
-        recomendacao = {
-            "texto": "Manter a esteira e repetir o formato das publicações com "
-                     "atribuição comprovada e conversa qualificada.",
-            "evidencia": f"{qualificadas} de {len(unicas)} conversas "
-                         f"qualificadas; {len(comprovadas)} com atribuição "
-                         "comprovada.",
-            "limite": "Sem atribuição para origem desconhecida; não altera "
-                      "calendário nem gasto automaticamente."}
-    return {
-        "tem_registro": bool(unicas),
-        "conversas": total,
-        "qualificadas": qualificadas,
-        "visitas_agendadas": conta(lambda c: bool(c["visita"]["data"])
-                                   or c["etapa"] in ("visita_agendada",
-                                                     "visita_realizada")),
-        "visitas_realizadas": visitas_realizadas,
-        "propostas": propostas,
-        "vendas": vendas,
-        "perdas": len(perdas) if unicas else None,
-        "indicacoes": conta(lambda c: c["indicacao"]["recebida"]
-                            or c["etapa"] == "indicacao"),
-        "por_etapa": {e: (sum(1 for c in unicas if c["etapa"] == e)
-                          if unicas else None) for e in ETAPAS_CRM},
-        "taxas": {"qualificacao": taxa(qualificadas or 0),
-                  "visita_realizada": taxa(visitas_realizadas or 0),
-                  "proposta": taxa(propostas or 0),
-                  "venda": taxa(vendas or 0)},
-        "amostra_minima": AMOSTRA_MINIMA,
-        "atribuicao": {"comprovada": len(comprovadas) if unicas else None,
-                       "desconhecida": (len(unicas) - len(comprovadas))
-                       if unicas else None,
-                       "por_publicacao": sorted(por_publicacao.values(),
-                                                key=lambda x: -x["conversas"])},
-        "perda_motivos": motivos,
-        "por_modo": por_modo,
-        "metricas_pecas": metricas_resumo,
-        "excluidos": {"testes": len(testes), "duplicidades": duplicidades},
-        "recomendacao": recomendacao,
-        "regra": "Só registros existentes. Traço é ausência de registro, "
-                 "não zero. Teste fora do indicador.",
     }
 
 
@@ -1599,6 +1093,7 @@ class App(BaseHTTPRequestHandler):
         self.send_header("Content-Type", mime if mime.startswith("image/") else mime + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Request-ID", secrets.token_hex(12))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Permissions-Policy", "microphone=()")
@@ -1632,6 +1127,7 @@ class App(BaseHTTPRequestHandler):
         self.send_response(303)
         self.send_header("Location", destino)
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Request-ID", secrets.token_hex(12))
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Permissions-Policy", "microphone=()")
         for cookie in cookies:
@@ -1685,6 +1181,8 @@ class App(BaseHTTPRequestHandler):
             return self._redirect("/", [limpar, self._cookie_sessao(email)])
         arquivos = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
                     "/projeto.js": ("projeto.js", "text/javascript"),
+                    "/editor.js": ("editor.js","text/javascript"),
+                    "/editor.css": ("editor.css","text/css"),
                     "/af.js": ("af.js", "text/javascript"),
                     "/estrategia.js": ("estrategia.js", "text/javascript"),
                     "/pdf.min.mjs": ("pdfjs/pdf.min.mjs", "text/javascript"),
@@ -1741,6 +1239,21 @@ class App(BaseHTTPRequestHandler):
                 return self.reply({"error": "Ativo não sincronizado."}, 404)
             return self.reply(ativo[1], 200, "image/webp",
                               {"Content-Disposition": "inline"})
+        if path in ("/api/v1/crm/conversations", "/api/v1/analytics"):
+            if not self._auth():
+                return self.reply({"error": "Faça login."}, 401)
+            if not status_persistencia()["ok"]:
+                return self.reply({"error": "Persistência indisponível."}, 503)
+            try:
+                if path.endswith("/analytics"):
+                    return self.reply({"ok": True, "resultados": indicadores(
+                        banco().get("estado", estado_padrao()))})
+                filtros = parse_qs(urlparse(self.path).query, max_num_fields=8)
+                return self.reply(crm_repo.pagina(banco(), filtros))
+            except ValueError:
+                return self.reply({"error": "Confira os filtros e a paginação."}, 400)
+            except (BancoIndisponivel, sqlite3.Error):
+                return self.reply({"error": "Consulta indisponível."}, 503)
         if path in ("/api/conversas", "/api/resultados", "/api/calendario"):
             if not self._auth():
                 return self.reply({"error": "Faça login."}, 401)
@@ -1762,15 +1275,30 @@ class App(BaseHTTPRequestHandler):
                                "conflitos": conflitos_calendario(itens),
                                "regra": "Planejamento não é aprovação. "
                                         "Calendário real não aprovado."})
-        if path == "/api/state":
+        if path.startswith("/api/v1/projects"):
+            if not self._auth():
+                return self.reply({"error":"Faça login."},401)
+            if not status_persistencia()["ok"]:
+                return self.reply({"error":"Persistência indisponível."},503)
+            return self._projects(path,None)
+        if path == "/api/v1/knowledge":
+            if not self._auth():
+                return self.reply({"error":"Faça login."},401)
+            return self.reply({"items":carregar_base()["biblia"]})
+        if path in ("/api/state", "/api/v1/dashboard"):
+
             if not self._auth():
                 return self.reply({"error": "Faça login."}, 401)
             base = carregar_base()
             st = status_persistencia()
             estado = normalizar_estado(banco().get("estado", estado_padrao())) if st["ok"] else estado_padrao()
+            itens = calendario_itens(estado, base)
+            compact = path == "/api/v1/dashboard"
             return self.reply({"familias_af": list(af.FAMILIAS), "estrategia": estrategia.perfil(estado), "padrao": estrategia.PADRAO,
-                               "semanas": estrategia.opcoes(calendario_itens(estado, base), base["biblia"]),
-                               "base": base, "estado": estado, "conflitos": CONFLITOS,
+                               "semanas": estrategia.opcoes(itens, base["biblia"], editorial_local.publico(estrategia.perfil(estado)["publico"])),
+                               "laboratorio": {"temas":list(editorial_local.TEMAS),"publicos":list(editorial_local.PUBLICOS),
+                                               "formatos":editorial_local.FORMATOS,"sugestao":editorial_local.recomendacao(estado)},
+                               "base": dict(base, biblia=[]) if compact else base, "estado": estado, "conflitos": CONFLITOS,
                                "csrf": csrf_da_sessao(self._token()),
                                "usuario": email_da_sessao(self._token()),
                                "persistencia": st["persistencia"],
@@ -1782,10 +1310,30 @@ class App(BaseHTTPRequestHandler):
                                "revisao_bio": oficina.revisar(estado.get("oficina", {}).get("bio", "")),
                                "resultados": indicadores(estado),
                                "calendario": {"aprovado": False,
-                                              "itens": calendario_itens(estado),
-                                              "conflitos": conflitos_calendario(
-                                                  calendario_itens(estado))}})
+                                              "itens": itens,
+                                              "conflitos": conflitos_calendario(itens)}})
         return self.reply({"error": "Não encontrado."}, 404)
+
+    def _projects(self, path, body):
+        actor = email_da_sessao(self._token())
+        def compliance(text):
+            marca = banco().get("estado", {}).get("oficina")
+            return avaliar_compliance({"origem":"oficina", "roteiro":text}, marca=marca)["bloqueios"]
+        try:
+            data = projects.handle(banco(),actor,path,parse_qs(urlparse(self.path).query),
+                                   body,_titular(actor),compliance)
+        except projects.Fault as exc:
+            return self.reply({"error":str(exc)},exc.status)
+        except (ValueError,TypeError,OverflowError,RecursionError):
+            return self.reply({"error":"Dados de projeto inválidos."},400)
+        except (BancoIndisponivel,sqlite3.Error):
+            return self.reply({"error":"Persistência indisponível."},503)
+        return self.reply(data)
+
+    def do_PATCH(self):
+        if not re.fullmatch(r"/api/v1/projects/[a-f0-9]{24}",urlparse(self.path).path):
+            return self.reply({"error":"Método inválido."},405)
+        return self.do_POST()
 
     def do_POST(self):
         path = urlparse(self.path).path
@@ -1800,7 +1348,7 @@ class App(BaseHTTPRequestHandler):
             d = json.loads(self.rfile.read(n))
             if not isinstance(d, dict):
                 raise ValueError
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, RecursionError):
             return self.reply({"error": "Confira a solicitação."}, 400)
 
         if not self._auth():
@@ -1817,6 +1365,27 @@ class App(BaseHTTPRequestHandler):
         st = status_persistencia()
         if not st["ok"]:
             return self.reply({"error": st["aviso"], "infraestrutura_pendente": True}, 503)
+        if path.startswith("/api/v1/projects"):
+            return self._projects(path,d)
+        if path in ("/api/af/preview", "/api/af/salvar"):
+            # Trabalho de CPU fora da transação. Revalidar o ativo e o token no commit.
+            try:
+                config = af.validar(d.get("capa") if isinstance(d, dict) else None)
+                ativo = banco().obter_ativo(config["foto"])
+                if not ativo or not ativo[0].get("direitos_confirmados"):
+                    raise ValueError("Escolha uma foto autorizada da galeria.")
+                sha = hashlib.sha256(ativo[1]).hexdigest()
+                tela, qa = af.render(config, af.obter(banco(), config["foto"], sha))
+                imagem = af.png(tela)
+                arte = dict(af3=config, sha256=sha, resolucao="1080x1350",
+                            pixels=hashlib.sha256(tela.tobytes()).hexdigest(), qa=qa["nota"])
+                self._af_preparada = config, arte, qa, imagem
+                if path.endswith("/preview"):
+                    return self._post_estado(path,d)
+            except ValueError as exc:
+                return self.reply({"error":str(exc)},400)
+            except (BancoIndisponivel,sqlite3.Error):
+                return self.reply({"error":"Persistência indisponível."},503)
         # Nunca confirmar ao cliente antes do commit, nem manter o lock durante o envio.
         try:
             with self._escrita, banco().transacao():
@@ -1829,7 +1398,80 @@ class App(BaseHTTPRequestHandler):
             return self.reply({"error": "Persistência indisponível. Confira antes de repetir."}, 503)
         return self.reply(*resposta)
 
+    def _post_crm(self, path, d):
+        v1 = path.startswith("/api/v1/")
+        ator = email_da_sessao(self._token())
+        atualizacao = path.endswith("/atualizar")
+        if v1 and int(self.headers["Content-Length"]) > 16384:
+            return self.reply({"error": "Pedido CRM acima de 16 KiB."}, 413)
+        if v1 and "etapa" in d and d["etapa"] not in ETAPAS_CRM:
+            return self.reply({"error": "Etapa inválida."}, 400)
+        if v1 and "teste" in d and type(d["teste"]) is not bool:
+            return self.reply({"error": "Campo de teste inválido."}, 400)
+        if v1 and "origem" in d:
+            origem = d["origem"]
+            if not isinstance(origem, dict) or origem.get("atribuicao", "desconhecida") not in (
+                    "comprovada", "declarada", "provavel", "desconhecida"):
+                return self.reply({"error": "Atribuição inválida."}, 400)
+        db = banco()
+        repetida = False
+        try:
+            if not atualizacao:
+                teste = path.endswith("/teste") or bool(d.get("teste"))
+                chave = d.get("chave_idempotencia")
+                if (v1 or "chave_idempotencia" in d) and (
+                        not isinstance(chave, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,80}", chave)):
+                    return self.reply({"error": "Chave de operação inválida."}, 400)
+                conversa = criar_conversa(d, ator, teste=teste)
+                existente = crm_repo.procurar(db, ator, teste, chave) if chave else None
+                if (existente and existente.get("assinatura_criacao") and
+                        existente["assinatura_criacao"] != conversa["assinatura_criacao"]):
+                    return self.reply({"error": "Esta operação já registrou outros dados. "
+                                       "Confira a lista antes de iniciar outra conversa."}, 409)
+            estado = normalizar_estado(db.get("estado", estado_padrao()))
+            lista = estado["conversas"]
+            if atualizacao:
+                indice = next((i for i, c in enumerate(lista) if c["id"] == d.get("id")), None)
+                if indice is None:
+                    return self.reply({"error": "Conversa não encontrada."}, 404)
+                anterior = lista[indice]
+                if v1 and (type(d.get("revisao")) is not int
+                           or d["revisao"] != len(anterior["historico"])):
+                    return self.reply({"error": "Revise a conversa atual antes de editar."}, 409)
+                conversa = atualizar_conversa(anterior, d, ator)
+                if v1 and conversa["origem"] != anterior["origem"]:
+                    crm_repo.vincular(estado, conversa)
+                lista[indice] = conversa
+            else:
+                if not chave and teste:
+                    existente = next((c for c in lista if c["teste"] and
+                                     c["palavra_chave"] == "TESTE" and "Fluxo CRM" in c["nome"]), None)
+                if existente:
+                    repetida = True
+                    conversa = existente
+                else:
+                    if v1:
+                        crm_repo.vincular(estado, conversa)
+                    if chave and not crm_repo.reservar(db, conversa, len(lista)):
+                        return self.reply({"error": "Intenção concorrente. Reenvie a mesma chave."}, 409)
+                    lista.append(conversa)
+        except ValueError as exc:
+            return self.reply({"error": str(exc)}, 400)
+        if not repetida:
+            db.set("estado", estado)
+            db.auditar(path, ator, "CRM atualizado" if atualizacao else "CRM criado")
+        resposta = {"ok": True, "conversa": conversa, "duplicado_evitado": repetida}
+        if v1:
+            resposta["resultados"] = indicadores(estado)
+        else:
+            resposta["estado"] = estado
+        return self.reply(resposta)
+
     def _post_estado(self, path, d):
+        if path in ("/api/conversas", "/api/conversas/teste", "/api/conversas/atualizar",
+                    "/api/v1/crm/conversations", "/api/v1/crm/conversations/teste",
+                    "/api/v1/crm/conversations/atualizar"):
+            return self._post_crm(path, d)
         estado = normalizar_estado(banco().get("estado", estado_padrao()))
         if path.startswith("/api/pecas/") and isinstance(d, dict) and "versao_esperada" in d:
             atual = next((p for p in estado["pecas"] if p["id"] == d.get("id")), None)
@@ -1846,15 +1488,11 @@ class App(BaseHTTPRequestHandler):
             return self.reply(leitura)
         if path in ("/api/af/preview", "/api/af/salvar"):
             try:
-                config = af.validar(d.get("capa") if isinstance(d, dict) else None)
+                config, arte, qa, imagem = self._af_preparada
                 ativo = banco().obter_ativo(config["foto"])
-                if not ativo or not ativo[0].get("direitos_confirmados"):
-                    raise ValueError("Escolha uma foto autorizada da galeria.")
-                sha = hashlib.sha256(ativo[1]).hexdigest()
-                tela, qa = af.render(config, af.obter(banco(), config["foto"], sha))
-                imagem = af.png(tela)
-                arte = dict(af3=config, sha256=sha, resolucao="1080x1350",
-                            pixels=hashlib.sha256(tela.tobytes()).hexdigest(), qa=qa["nota"])
+                if (not ativo or not ativo[0].get("direitos_confirmados")
+                        or hashlib.sha256(ativo[1]).hexdigest() != arte["sha256"]):
+                    raise ValueError("A foto mudou. Gere outra prévia.")
                 origem = d.get("origem", "")
                 anterior = next((p for p in estado["pecas"] if p["id"] == origem and not p["teste"]), None)
                 if origem and not anterior:
@@ -1891,6 +1529,33 @@ class App(BaseHTTPRequestHandler):
                     estrategia.salvar(estado, d)
                     if _PROMESSA.search(" ".join(estado["estrategia"].values())):
                         raise ValueError("Evite garantias de resultado ou aprovação.")
+                elif path == "/api/estrategia/comparar":
+                    biblia = carregar_base()["biblia"]
+                    opcoes = []
+                    for estilo in ("pergunta", "exemplo"):
+                        opcao = editorial_local.criar(dict(d,estilo=estilo),estado,biblia)
+                        if avaliar_compliance(dict(opcao,origem="oficina"),marca=estado.get("oficina"))["bloqueios"]:
+                            raise ValueError("Revise os critérios da marca para este tema.")
+                        opcoes.append({"roteiro":opcao["roteiro"],"estilo":estilo})
+                    if secrets.randbelow(2):
+                        opcoes.reverse()
+                    return self.reply({"opcoes":opcoes})
+                elif path == "/api/estrategia/campanha":
+                    propostas = [editorial_local.criar(d,estado,carregar_base()["biblia"])]
+                elif path == "/api/estrategia/preferencia":
+                    if not _titular(email_da_sessao(self._token())):
+                        return self.reply({"error":"Escolha exclusiva do titular."},403)
+                    p = next((p for p in estado["pecas"] if p["id"] == d.get("id")
+                              and p.get("motor") == "local-v1" and not p["teste"]),None)
+                    if not p or p["versao"] != d.get("versao"):
+                        raise ValueError("Revise a versão antes de registrar a preferência.")
+                    memoria = estado.setdefault("preferencias_editoriais",{})
+                    if d.get("usar") is True:
+                        memoria[p["id"]] = dict(estilo=p["estilo"],versao=p["versao"],data=_agora())
+                    elif d.get("usar") is False:
+                        memoria.pop(p["id"],None)
+                    else:
+                        raise ValueError("Confirme a decisão.")
                 elif path == "/api/estrategia/semana":
                     base = carregar_base()
                     propostas = estrategia.semana(estado, calendario_itens(estado, base),
@@ -2232,42 +1897,6 @@ class App(BaseHTTPRequestHandler):
                             f"pacote exportado versao={peca.get('versao', 1)}")
             return self.reply({"ok": True, "pacote": pacote,
                                "regra": "Exportar só peça aprovada pelo Andre, com manifesto. Nada foi publicado."})
-        elif path in ("/api/conversas", "/api/conversas/teste"):
-            if not isinstance(d, dict):
-                return self.reply({"error": "Conversa inválida."}, 400)
-            eh_teste = path.endswith("/teste") or bool(d.get("teste"))
-            chave = d.get("chave_idempotencia")
-            if "chave_idempotencia" in d and (
-                    not isinstance(chave, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,80}", chave)):
-                return self.reply({"error": "Chave de operação inválida."}, 400)
-            try:
-                conversa = criar_conversa(
-                    d, email_da_sessao(self._token()), teste=eh_teste)
-            except ValueError as exc:
-                return self.reply({"error": str(exc)}, 400)
-            existente = next((c for c in estado["conversas"] if c["teste"] == eh_teste and (
-                (chave and c.get("chave_idempotencia") == chave) or
-                (not chave and eh_teste and c.get("palavra_chave") == "TESTE"
-                 and "Fluxo CRM" in c["nome"]))), None)
-            if existente:
-                if (chave and existente.get("assinatura_criacao") and
-                        existente["assinatura_criacao"] != conversa["assinatura_criacao"]):
-                    return self.reply({"error": "Esta operação já registrou outros dados. "
-                                       "Confira a lista antes de iniciar outra conversa."}, 409)
-                return self.reply({"ok": True, "estado": estado,
-                                   "conversa": existente, "duplicado_evitado": True})
-            estado["conversas"].append(conversa)
-        elif path == "/api/conversas/atualizar":
-            indice = next((i for i, c in enumerate(estado["conversas"])
-                           if c["id"] == d.get("id")), None)
-            if indice is None:
-                return self.reply({"error": "Conversa não encontrada."}, 404)
-            try:
-                estado["conversas"][indice] = atualizar_conversa(
-                    estado["conversas"][indice], d,
-                    email_da_sessao(self._token()))
-            except ValueError as exc:
-                return self.reply({"error": str(exc)}, 400)
         elif path == "/api/calendario/atualizar":
             itens = {i["id"]: i for i in calendario_itens(estado)}
             item = itens.get(str(d.get("id", "")))
@@ -2317,9 +1946,6 @@ class App(BaseHTTPRequestHandler):
             return self.reply({"error": "Não encontrado."}, 404)
         banco().set("estado", estado)
         banco().auditar(path, email_da_sessao(self._token()), "escrita autorizada")
-        if path in ("/api/conversas", "/api/conversas/teste"):
-            return self.reply({"ok": True, "estado": estado,
-                               "conversa": conversa, "duplicado_evitado": False})
         return self.reply({"ok": True, "estado": estado})
 
 
