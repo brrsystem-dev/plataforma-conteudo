@@ -1,3 +1,5 @@
+> **R11–R20** · 178 testes passaram e um foi ignorado. Consulte os comandos e as provas. [Relatório atual](ENTREGA-R11-R20.md). O registro abaixo é histórico.
+
 # Fase zero · 8ceb75b
 
 Na consulta à API e ao Git, main c7c386b tem uma integração exclusiva sem diferença de árvore frente ao ancestral comum. #5 fechado, head 1fc0d9d integrado por 913f5de na R7. #6 draft aberto contra main inclui essa integração e 071340d, seguido de 8ceb75b. Seis commits exclusivos. #7 draft aberto contra main só adiciona o mestre em ef4c6af. Nenhuma R10 remota. Git restore do mestre com blob idêntico 54e78acf2ae891e6e100efc466af3f68afab151e. Comparação com main em evidencias/r10/diff-base.txt (21 arquivos).

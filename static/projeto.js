@@ -147,6 +147,16 @@ async function desempacotar(f) {
       p.cortes.length>500 || typeof p.titulo !== "string" || p.titulo.length>45 ||
       typeof p.numero !== "string" || p.numero.length>8 || !["topo","base"].includes(p.posicao) ||
       !["ouro","leve","forte"].includes(p.estilo) || !Number.isFinite(p.zoom) || p.zoom<1 || p.zoom>2) throw Error();
+  if (p.foto && (typeof p.foto!=="string" || p.foto.length>4000000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(p.foto))) throw Error();
+  if (p.ajustes) {
+    const opcoes = {"ritmo-video":[.75,1,1.25,1.5],"fade-video":[0,.25,1],"largura-video":[540,1080],
+      "fps-video":[24,30],"bits-video":[3,6,8]};
+    for (const [id,permitido] of Object.entries(opcoes)) if (!permitido.includes(p.ajustes[id])) throw Error();
+    for (const id of ["volume-video","eixo-x","eixo-y"]) {
+      const n = p.ajustes[id];
+      if (!Number.isInteger(n) || (id==="volume-video" ? n<0 || n>200 : Math.abs(n)>100)) throw Error();
+    }
+  }
   for (const c of [...p.legendas,...p.cortes]) {
     if (![c.a,c.b].every(v=>v===null || Number.isFinite(v))) throw Error();
   }

@@ -1,3 +1,5 @@
+> **R11–R20** · O PR #9 integra projetos, campanhas, editor, CRM e vídeo local. [Relatório atual](ENTREGA-R11-R20.md). O registro abaixo é histórico.
+
 # Estado atual · R10
 
 Desenvolvimento na branch engenharia/andre-r10-estabilidade. Base 8ceb75b do PR #6. O commit 8edffd2 recupera o mestre e o 6b363b2 implementa as correções. Veja PROGRESSO.md para comparação de Git e reproduções. Sem mudanças de produção ou schema.

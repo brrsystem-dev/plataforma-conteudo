@@ -117,6 +117,73 @@ function formatosLocais(suporta) {
     "video/mp4;codecs=avc1.42E01E,mp4a.40.2","video/mp4;codecs=vp9,opus"].filter(suporta);
 }
 
+// A linha do tempo sempre referencia o original. A união dos cortes evita
+// subtrair duas vezes o trecho em que uma fala cruza uma pausa aceita.
+function planoVideo(cortes,duracao) {
+  if (!Number.isFinite(duracao) || duracao<=0) throw Error("Duração inválida.");
+  const remover = [];
+  for (const {a,b} of cortes.filter(c=>c.estado==="aceito").sort((x,y)=>x.a-y.a)) {
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a<0 || b>duracao || b<=a)
+      throw Error("Corrija os intervalos de corte.");
+    const ultimo = remover.at(-1);
+    if (ultimo && ultimo.b>=a) ultimo.b = Math.max(ultimo.b,b);
+    else remover.push({a,b,estado:"aceito"});
+  }
+  const tempo = t => t-remover.reduce((s,c)=>s+Math.max(0,Math.min(c.b,t)-c.a),0);
+  return {remover,tempo,total:tempo(duracao)};
+}
+
+function textoSincronizado(legendas,plano,duracao,velocidade,ext) {
+  const hora = ms => {
+    const partes = [Math.floor(ms/3600000),Math.floor(ms/60000)%60,Math.floor(ms/1000)%60];
+    return partes.map(x=>String(x).padStart(2,"0")).join(":") +
+      (ext==="srt" ? "," : ".") + String(ms%1000).padStart(3,"0");
+  };
+  const ms = t=>Math.round(1000*plano.tempo(t)/velocidade);
+  const blocos = [];
+  for (const l of validarLegendas(legendas,duracao)) {
+    const a = ms(l.a), b = ms(l.b);
+    if (a<b) blocos.push([blocos.length+1,hora(a)+" --> "+hora(b),l.texto].join("\n"));
+  }
+  if (!blocos.length) throw Error("Inclua uma fala fora dos cortes.");
+  return (ext==="vtt" ? "WEBVTT\n\n" : "")+blocos.join("\n\n")+"\n";
+}
+
+function picoVideo(buf) {
+  let pico = 0;
+  for (let canal=0;canal<buf.numberOfChannels;canal++) {
+    const amostras = buf.getChannelData(canal);
+    for (let i=0;i<amostras.length;i++) pico = Math.max(pico,Math.abs(amostras[i]));
+  }
+  return pico;
+}
+
+async function validarSaidaVideo(blob,largura,altura,duracao) {
+  const prova = document.createElement("video");
+  prova.muted = true;
+  prova.preload = "auto";
+  const url = URL.createObjectURL(blob);
+  try {
+    await new Promise((resolve,reject)=>{
+      const limite = setTimeout(reject,10000);
+      prova.onerror = ()=>{clearTimeout(limite); reject();};
+      prova.onloadeddata = ()=>{
+        clearTimeout(limite);
+        if (prova.videoWidth!==largura || prova.videoHeight!==altura ||
+            (Number.isFinite(prova.duration) && Math.abs(prova.duration-duracao)>Math.max(.6,duracao*.08)))
+          reject();
+        else resolve();
+      };
+      prova.src = url;
+    });
+    return Number.isFinite(prova.duration) ? prova.duration : null;
+  } finally {
+    prova.removeAttribute("src");
+    prova.load();
+    URL.revokeObjectURL(url);
+  }
+}
+
 function desenharVideo(ctx,video,op) {
   const w = 540, h = 620, y = 150;
   ctx.fillStyle = "#17231e";
@@ -127,7 +194,16 @@ function desenharVideo(ctx,video,op) {
   ctx.beginPath();
   ctx.rect(0,y,w,h);
   ctx.clip();
-  ctx.drawImage(video,(w-dw)/2,y+(h-dh)/2,dw,dh);
+  ctx.drawImage(video,(w-dw)/2+(op.x||0)*Math.max(0,dw-w)/200,
+    y+(h-dh)/2+(op.y||0)*Math.max(0,dh-h)/200,dw,dh);
+  if (op.foto?.naturalWidth && op.tempo<2) {
+    const f = op.foto, escala = Math.min(w/f.naturalWidth,h/f.naturalHeight);
+    const largura = f.naturalWidth*escala, altura = f.naturalHeight*escala;
+    ctx.globalAlpha = Math.min(1,(2-op.tempo)*2);
+    ctx.fillStyle = "#17231e";
+    ctx.fillRect(0,y,w,h);
+    ctx.drawImage(f,(w-largura)/2,y+(h-altura)/2,largura,altura);
+  }
   ctx.restore();
   ctx.textAlign = "center";
   const topo = op.posicao === "topo";
@@ -145,7 +221,7 @@ function desenharVideo(ctx,video,op) {
 }
 
 if (typeof module !== "undefined") module.exports = {importarPerfil,resumoPerfil,silencios,salto,
-  legendaEm,validarLegendas,formatosLocais,desenharVideo};
+  legendaEm,validarLegendas,formatosLocais,desenharVideo,planoVideo,textoSincronizado,picoVideo};
 let bancoLocal;
 
 async function iniciarLocal(usuario) {
@@ -180,6 +256,27 @@ async function iniciarLocal(usuario) {
         <label>Título<input id="titulo-video" maxlength="45"></label>
         <label>Número da parte<input id="parte-video" maxlength="8" inputmode="numeric"></label>
         <label>Zoom central <output id="escala">1×</output><input type="range" id="zoom" min="1" max="2" step=".05" value="1"></label>
+        <h3>Linha do tempo</h3>
+        <canvas id="timeline-video" width="900" height="88" aria-label="Original, cortes em vermelho e falas em dourado. Use o controle de posição para navegar."></canvas>
+        <p id="duracao-video">O original permanece intacto. Os cortes em vermelho saem da montagem e as falas aparecem em dourado.</p>
+        <div class="form-grade">
+          <label>Início (s)<input id="corte-de" type="number" min="0" step=".01" value="0"></label>
+          <label>Fim (s)<input id="corte-ate" type="number" min="0" step=".01"></label>
+        </div>
+        <div class="acoes"><button id="marcar-de" disabled>Marcar início</button><button id="marcar-ate" disabled>Marcar fim</button>
+        <button id="cortar-video" disabled>Cortar intervalo</button></div>
+        <label>Velocidade<select id="ritmo-video"><option>0.75</option><option selected>1</option><option>1.25</option><option>1.5</option></select></label>
+        <label>Enquadramento horizontal<input type="range" id="eixo-x" min="-100" max="100" value="0"></label>
+        <label>Enquadramento vertical<input type="range" id="eixo-y" min="-100" max="100" value="0"></label>
+        <p>Confira os rostos ao ampliar. Legenda e assinatura ficam fora da imagem.</p>
+        <label>Foto de abertura autorizada (JPEG ou PNG, até 8 MB)<input type="file" id="foto-video" accept="image/jpeg,image/png" disabled></label>
+        <p>A foto substitui os primeiros 2 s de imagem com transição suave. Vai na cópia privada.</p>
+        <button id="remover-foto" disabled>Remover foto</button>
+        <h3>Áudio do original</h3>
+        <label>Volume <output id="nivel-video">100%</output><input type="range" id="volume-video" min="0" max="200" value="100"></label>
+        <label>Entrada e saída graduais<select id="fade-video"><option value="0">Sem fade</option><option value="0.25">0,25 s</option><option value="1">1 s</option></select></label>
+        <p id="pico-video">Detecte silêncios para medir o pico do áudio.</p>
+        <button id="normalizar-video" disabled>Ajustar pico até −1 dB</button>
         <h3>Pausas no áudio</h3>
         <p>Silêncios a partir de 0,6 s. Ouça antes de aceitar. Restaurar desfaz a decisão.</p>
         <button id="detectar" disabled>Detectar silêncios</button>
@@ -194,8 +291,14 @@ async function iniciarLocal(usuario) {
         <button id="transcrever" disabled>Transcrever áudio local em português</button>
         <p id="fala-status" role="status">Consulte o suporte local ou importe SRT/VTT.</p>
         <div id="legendas"></div><button id="adicionar" disabled>Adicionar no tempo atual</button>
+        <div class="acoes"><button id="baixar-srt" disabled>Baixar SRT editado</button><button id="baixar-vtt" disabled>Baixar VTT editado</button></div>
         <h3>Exportar cópia</h3>
-        <p>540 × 960 em tempo real. Mantenha a aba visível. Revise os trechos antes de usar.</p>
+        <p>Prévia 540 × 960. Mantenha a aba visível durante a gravação em tempo real. A taxa efetiva varia por aparelho.</p>
+        <div class="form-grade">
+          <label>Resolução<select id="largura-video"><option value="1080">Full HD · 1080 × 1920</option><option value="540" selected>Leve · 540 × 960</option></select></label>
+          <label>FPS alvo<select id="fps-video"><option>30</option><option>24</option></select></label>
+          <label>Taxa (Mb/s)<select id="bits-video"><option>6</option><option>3</option><option>8</option></select></label>
+        </div>
         <label>Formato e codecs<select id="formato-local"></select></label>
         <p id="suporte"></p><button class="primario" id="gravar" disabled>Exportar vídeo</button>
       </fieldset>
@@ -344,20 +447,131 @@ function iniciarVideo(el,salvar) {
   ctx.font = "bold 22px sans-serif";
   ctx.fillText("Prévia vertical", 180,480);
 
+  const trilha = el("timeline-video"), faixa = trilha.getContext("2d");
+  trilha.style.width = "100%";
+  trilha.style.height = "auto";
+  let ganho, pico, foto, saida, plano, opFixas;
+  const opcoes = {"volume-video":100,"fade-video":0,"ritmo-video":1,"eixo-x":0,"eixo-y":0,
+    "largura-video":540,"fps-video":30,"bits-video":6};
+  function sincronizar() {
+    if (Number.isFinite(video.duration) && video.duration>0) plano = planoVideo(cortes,video.duration);
+    video.playbackRate = Number(el("ritmo-video").value);
+    const volume = Number(el("volume-video").value);
+    el("nivel-video").textContent = volume+"%";
+    if (pico!=null) el("pico-video").textContent = "Pico original: "+(pico*100).toFixed(1)+"%"+
+      (pico*volume>=100 ? " • Risco de saturação no ajuste atual." : "");
+  }
+  function prepararAudio() {
+    audio ??= new AudioContext();
+    if (!origem) {
+      origem = audio.createMediaElementSource(video);
+      ganho = audio.createGain();
+      origem.connect(ganho);
+      ganho.connect(audio.destination);
+    }
+    return audio.resume();
+  }
+  function mostrarLinha(t,op) {
+    const x = s=>s*trilha.width/video.duration;
+    faixa.fillStyle = "#18362e";
+    faixa.fillRect(0,0,900,88);
+    faixa.fillStyle = "#87c5b4";
+    faixa.fillRect(0,10,900,38);
+    faixa.fillStyle = "#cc453e";
+    for (const c of plano.remover) faixa.fillRect(x(c.a),10,x(c.b-c.a),38);
+    faixa.fillStyle = "#e1bf77";
+    for (const l of op.legendas) faixa.fillRect(x(l.a),55,x(l.b-l.a),22);
+    faixa.fillStyle = "#fff";
+    faixa.fillRect(x(t)-2,0,5,88);
+    el("duracao-video").textContent = "Montagem: "+(plano.total/video.playbackRate).toFixed(2)+" s • Vermelho: cortes • Dourado: falas";
+  }
+  trilha.onclick = e=>{
+    if (!cursor.disabled) video.currentTime = video.duration*e.offsetX/trilha.clientWidth;
+  };
+  function cortar(a,b) {
+    if (!(a>=0 && b>a && b<=video.duration) || cortes.length>=500) {
+      aviso.textContent = "Use um intervalo válido no original. Limite de 500 cortes.";
+      return;
+    }
+    const item = {a,b,estado:"aceito",manual:true};
+    if (planoVideo([...cortes,item],video.duration).total<.1) {
+      aviso.textContent = "Preserve pelo menos 0,1 s de imagem.";
+      return;
+    }
+    video.pause();
+    cortes.push(item);
+    listarCortes(); guardar(); pintar();
+    aviso.textContent = "Corte aplicado. Use Restaurar para desfazer.";
+  }
+  for (const lado of ["de","ate"]) el("marcar-"+lado).onclick = ()=>{
+    el("corte-"+lado).value = Math.floor(video.currentTime*100)/100;
+  };
+  el("cortar-video").onclick = ()=>cortar(el("corte-de").valueAsNumber,el("corte-ate").valueAsNumber);
+  el("normalizar-video").onclick = ()=>{
+    el("volume-video").value = Math.min(200,Math.floor(100*Math.pow(10,-1/20)/pico));
+    sincronizar(); pintar(); guardar();
+  };
+  el("foto-video").onchange = async e=>{
+    const f=e.target.files[0], atual=arquivo;
+    e.target.value="";
+    if (!f) return;
+    let bitmap;
+    try {
+      if (!["image/jpeg","image/png"].includes(f.type) || f.size>8000000) throw Error();
+      bitmap = await createImageBitmap(f);
+      if (bitmap.width*bitmap.height>30000000) throw Error();
+      const quadro = document.createElement("canvas");
+      const escala = Math.min(1,1240/bitmap.height,1080/bitmap.width);
+      quadro.width = Math.max(1,Math.round(bitmap.width*escala));
+      quadro.height = Math.max(1,Math.round(bitmap.height*escala));
+      quadro.getContext("2d").drawImage(bitmap,0,0,quadro.width,quadro.height);
+      const imagem = new Image();
+      imagem.src = quadro.toDataURL("image/jpeg",.92);
+      await imagem.decode();
+      if (atual!==arquivo || el("edicao").disabled) return;
+      foto=imagem;
+      el("remover-foto").disabled=false;
+      guardar(); video.currentTime=0; pintar();
+    } catch { aviso.textContent = "Use foto válida JPEG/PNG de até 8 MB e 30 MP."; }
+    finally { bitmap?.close(); }
+  };
+  el("remover-foto").onclick = ()=>{
+    foto=null; el("remover-foto").disabled=true; guardar(); pintar();
+  };
+  for (const ext of ["srt","vtt"]) el("baixar-"+ext).onclick = ()=>{
+    try {
+      const txt=textoSincronizado(dados().legendas,plano,video.duration,video.playbackRate,ext);
+      const a=document.createElement("a");
+      a.href=URL.createObjectURL(new Blob([txt],{type:"text/plain;charset=utf-8"}));
+      a.download="montagem."+ext; a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    } catch (erro) { aviso.textContent=erro.message; }
+  };
+
   function dados() {
     const legendas = Array.from(el("legendas").children, bloco => ({
       a: bloco.querySelector(".de").valueAsNumber, b: bloco.querySelector(".ate").valueAsNumber,
       texto: bloco.querySelector(".fala").value
     }));
-    return {legendas, titulo:el("titulo-video").value, numero:el("parte-video").value,
+    return {legendas, x:Number(el("eixo-x").value), y:Number(el("eixo-y").value), titulo:el("titulo-video").value, numero:el("parte-video").value,
       posicao:el("faixa").value, estilo:el("tipo-legenda").value, zoom:Number(el("zoom").value)};
   }
 
-  function projeto() { return {...dados(),cortes}; }
+  function projeto() {
+    const ajustes = Object.fromEntries(Object.keys(opcoes).map(id=>[id,Number(el(id).value)]));
+    return {...dados(),cortes,ajustes,foto:foto?.src||""};
+  }
   function guardar() { salvar({projeto:projeto()}); }
   function abrir(p,v) {
     arquivo = v;
     if (v) video.src = URL.createObjectURL(v);
+    for (const [id,padrao] of Object.entries(opcoes)) el(id).value = p.ajustes?.[id]??padrao;
+    if (p.foto && p.foto.startsWith("data:image/jpeg;base64,")) {
+      foto = new Image();
+      foto.onload = pintar;
+      foto.src = p.foto;
+      el("remover-foto").disabled = false;
+    }
     cortes = p.cortes;
     listarCortes();
     el("zoom").value = p.zoom;
@@ -371,7 +585,19 @@ function iniciarVideo(el,salvar) {
   function pintar() {
     if (video.readyState < 2 || !video.videoWidth) return;
     const t = video.currentTime;
-    desenharVideo(ctx,video,dados());
+    if (!plano) return;
+    const op = opFixas || dados();
+    const tempo = plano.tempo(t)/video.playbackRate, total = plano.total/video.playbackRate;
+    const fade = Number(el("fade-video").value);
+    if (ganho) ganho.gain.value = Number(el("volume-video").value)/100 *
+      (fade ? Math.max(0,Math.min(1,tempo/fade,(total-tempo)/fade)) : 1);
+    const quadroAtual = {...op,foto,tempo};
+    desenharVideo(ctx,video,quadroAtual);
+    if (saida) {
+      desenharVideo(saida,video,quadroAtual);
+      aviso.textContent = "Exportando… "+Math.round(tempo/total*100)+"%";
+    }
+    mostrarLinha(t,op);
     cursor.value = t;
     el("relogio").textContent = t.toFixed(2) + " / " + video.duration.toFixed(2) + " s do original";
   }
@@ -379,7 +605,7 @@ function iniciarVideo(el,salvar) {
   function atualizar() {
     cancelAnimationFrame(quadro);
     if (!video.paused && !video.seeking) {
-      const t = video.currentTime, ir = salto(cortes,t);
+      const t = video.currentTime, ir = salto(plano.remover,t);
       if (ir !== t) {
         if (gravador?.state === "recording") gravador.pause();
         video.currentTime = ir;
@@ -397,12 +623,13 @@ function iniciarVideo(el,salvar) {
   cursor.oninput = () => { video.currentTime = Number(cursor.value); };
   el("edicao").oninput = e => {
     if (e.target.type === "file") return;
+    sincronizar();
     guardar();
     el("escala").textContent = el("zoom").value + "×";
     pintar();
   };
   function habilitar(pronto) {
-    for (const id of ["cursor","tocar","adicionar","detectar","arquivo-legendas","transcrever"]) el(id).disabled = !pronto;
+    for (const id of ["cursor","tocar","adicionar","detectar","arquivo-legendas","transcrever","marcar-de","marcar-ate","cortar-video","foto-video","baixar-srt","baixar-vtt"]) el(id).disabled = !pronto;
     el("gravar").disabled = !pronto || !codecs.length;
   }
   el("fonte-video").onchange = e => {
@@ -411,7 +638,10 @@ function iniciarVideo(el,salvar) {
     video.pause();
     habilitar(false);
     if (video.src) URL.revokeObjectURL(video.src);
-    cortes = [];
+    cortes = []; plano = pico = foto = null;
+    el("remover-foto").disabled = el("normalizar-video").disabled = true;
+    el("pico-video").textContent = "Detecte silêncios para medir o pico do áudio.";
+    faixa.clearRect(0,0,900,88);
     ctx.fillStyle = "#17231e";
     ctx.fillRect(0,0,540,960);
     el("relogio").textContent = "Lendo o novo vídeo…";
@@ -429,6 +659,8 @@ function iniciarVideo(el,salvar) {
       return;
     }
     cursor.max = video.duration;
+    el("corte-ate").value = Math.floor(video.duration*100)/100;
+    try { sincronizar(); } catch (e) { aviso.textContent=e.message; return; }
     habilitar(true);
   };
   video.onerror = () => {
@@ -439,12 +671,14 @@ function iniciarVideo(el,salvar) {
   el("tocar").onclick = async () => {
     if (!video.paused) return video.pause();
     try {
-      await audio?.resume();
+      if (window.AudioContext) await prepararAudio();
+      pintar();
       await video.play();
     } catch { aviso.textContent = "Reprodução indisponível."; }
   };
 
   function listarCortes() {
+    sincronizar();
     const alvo = el("pausas");
     alvo.replaceChildren();
     for (const c of cortes) {
@@ -456,7 +690,7 @@ function iniciarVideo(el,salvar) {
         const b = document.createElement("button");
         b.textContent = nome;
         b.disabled = c.estado === estado;
-        b.onclick = () => { c.estado = estado; listarCortes(); guardar(); };
+        b.onclick = () => { c.estado = estado; listarCortes(); guardar(); pintar(); };
         linha.append(b);
       }
       alvo.append(linha);
@@ -478,9 +712,13 @@ function iniciarVideo(el,salvar) {
       const buf = await audio.decodeAudioData(await f.arrayBuffer());
       if (Math.abs(buf.duration-video.duration) > .3) throw Error();
       const anteriores = cortes;
-      cortes = silencios(buf);
+      pico = picoVideo(buf);
+      el("normalizar-video").disabled = !pico;
+      const manuais = cortes.filter(c=>c.manual);
+      cortes = silencios(buf).filter(c=>c.b<=video.duration).slice(0,500-manuais.length);
       for (const c of cortes) c.estado = anteriores.find(x => x.a === c.a && x.b === c.b)?.estado || "sugerido";
-      listarCortes();
+      cortes.push(...manuais);
+      listarCortes(); pintar();
       guardar();
       aviso.textContent = cortes.length + " pausa(s) detectada(s). Apenas cortes aceitos são aplicados.";
     } catch {
@@ -496,11 +734,12 @@ function iniciarVideo(el,salvar) {
     bloco.innerHTML = `<div class="form-grade"><label>De (s)<input class="de" type="number" min="0" step=".001"></label>
       <label>Até (s)<input class="ate" type="number" min="0" step=".001"></label></div>
       <label>Legenda PT<input class="fala" lang="pt-BR" maxlength="66"></label>
-      <button>Remover legenda</button>`;
+      <button>Remover legenda</button><button class="cortar-fala">Cortar esta fala do vídeo</button>`;
     bloco.querySelector(".de").value = l ? l.a ?? "" : Math.floor(video.currentTime*100)/100;
     bloco.querySelector(".ate").value = l ? l.b ?? "" : Math.floor(Math.min(video.duration,video.currentTime+3)*100)/100;
     bloco.querySelector(".fala").value = l?.texto || "";
     bloco.querySelector("button").onclick = () => { bloco.remove(); pintar(); guardar(); };
+    bloco.querySelector(".cortar-fala").onclick = ()=>cortar(bloco.querySelector(".de").valueAsNumber,bloco.querySelector(".ate").valueAsNumber);
     el("legendas").append(bloco);
     if (!l) { bloco.querySelector(".fala").focus(); guardar(); }
   }
@@ -563,31 +802,35 @@ function iniciarVideo(el,salvar) {
     const ext = mimeType.split(";")[0].split("/")[1];
     try {
       validarLegendas(dados().legendas,video.duration);
+      if (!plano || plano.total<.1) throw Error("Restaure ao menos 0,1 s de conteúdo.");
+      if (foto && !foto.naturalWidth) throw Error("Foto indisponível. Remova ou recarregue.");
     } catch (erro) { aviso.textContent = erro.message; return; }
     video.pause();
     el("edicao").disabled = cursor.disabled = el("tocar").disabled = true;
     el("quadro").scrollIntoView({block:"center"});
     aviso.textContent = "Preparando exportação local…";
     try {
-      audio ??= new AudioContext();
-      await audio.resume();
-      if (!origem) {
-        origem = audio.createMediaElementSource(video);
-        origem.connect(audio.destination);
-      }
+      await prepararAudio();
+      opFixas = dados();
+      const render = document.createElement("canvas");
+      render.width = Number(el("largura-video").value);
+      render.height = render.width*16/9;
+      saida = render.getContext("2d", {alpha:false,willReadFrequently:true});
+      saida.scale(render.width/540,render.height/960);
       destino = audio.createMediaStreamDestination();
-      origem.connect(destino);
-      if (video.currentTime !== 0 || video.seeking) {
+      ganho.connect(destino);
+      const inicio = salto(plano.remover,0);
+      if (video.currentTime !== inicio || video.seeking) {
         await new Promise((resolve,reject) => {
           const tempo = setTimeout(reject,8000);
           video.addEventListener("seeked", () => { clearTimeout(tempo); resolve(); }, {once:true});
-          video.currentTime = 0;
+          video.currentTime = inicio;
         });
       }
       pintar();
-      fluxo = tela.captureStream(24);
+      fluxo = render.captureStream(Number(el("fps-video").value));
       fluxo.addTrack(destino.stream.getAudioTracks()[0]);
-      gravador = new MediaRecorder(fluxo,{mimeType,videoBitsPerSecond:1800000});
+      gravador = new MediaRecorder(fluxo,{mimeType,videoBitsPerSecond:Number(el("bits-video").value)*1000000});
       const partes = [];
       gravador.ondataavailable = e => { if (e.data.size) partes.push(e.data); };
       await new Promise((resolve,reject) => {
@@ -606,12 +849,15 @@ function iniciarVideo(el,salvar) {
       const assinatura = ext === "mp4" ? String.fromCharCode(...bytes.slice(4)) === "ftyp" :
         bytes.slice(0,4).join(",") === "26,69,223,163";
       if (!assinatura) throw Error();
+      const duracao = await validarSaidaVideo(blob,render.width,render.height,plano.total/video.playbackRate);
+      if (cancelado) { aviso.textContent="Exportação cancelada."; return; }
       const link = document.createElement("a");
       link.href = URL.createObjectURL(blob);
       link.download = "montagem." + ext;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href),60000);
-      aviso.textContent = "Cópia " + ext.toUpperCase() + " gerada. Confira som e sincronização no arquivo.";
+      aviso.textContent = "Cópia " + ext.toUpperCase() + " decodificada • "+render.width+" × "+render.height+
+        (duracao ? " • "+duracao.toFixed(2)+" s" : " • duração sem índice")+". Confira som e sincronização.";
     } catch {
       aviso.textContent = "Não foi possível exportar neste formato. Verifique o suporte do navegador.";
     } finally {
@@ -619,7 +865,8 @@ function iniciarVideo(el,salvar) {
       video.onended = null;
       if (gravador && gravador.state !== "inactive") gravador.stop();
       gravador = null;
-      if (destino) origem.disconnect(destino);
+      saida = opFixas = null;
+      if (destino) ganho.disconnect(destino);
       fluxo?.getTracks().forEach(t => t.stop());
       el("edicao").disabled = cursor.disabled = el("tocar").disabled = false;
       el("parar").disabled = true;

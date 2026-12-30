@@ -22,7 +22,7 @@ def conferir_rotulos(page, url):
             dados.update(persistencia=tipo, infraestrutura_pendente=pendente)
             rota.fulfill(response=resposta, json=dados)
 
-        page.route(url + "/api/state", simular, times=1)
+        page.route(url + "/api/v1/dashboard", simular, times=1)
         page.reload()
         page.wait_for_selector("[data-aba=af]")
         assert page.inner_text("#persistencia") == rotulo

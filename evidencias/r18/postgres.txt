@@ -1,0 +1,4 @@
+Quatro conexões simultâneas, quatro inclusões preservadas
+Rollback de ativo e estado e restauração v2 com checksum OK
+Quatro reservas concorrentes sem lock global, uma persistida e três recusadas pelo índice SQL
+Parada detectada e recuperação após reinício com quatro projetos OK

@@ -4,6 +4,7 @@ import re
 from urllib.parse import urlsplit
 
 import oficina
+from backend import editorial_local as local
 from fonte_unica import FONTE_UNICA
 
 PERFIL = FONTE_UNICA["perfil"]
@@ -74,16 +75,35 @@ APOIO = {f"AF-{i:03d}": f"CA-{n:03d}" for i, n in enumerate((
 ), 1)}
 
 
+# O acervo repete os assuntos de AF-022 e AF-048 em outras semanas.
+# Distinga a segunda decisão no texto proposto, preservando a fonte original.
+ANGULOS = {
+    "AF-085": ("A mudança pode esperar pelas chaves?",
+               "Compare o prazo de entrega com o fim do seu aluguel. Se houver um intervalo, onde você vai morar?"),
+    "AF-064": ("Depois da entrada, o que fica reservado para imprevistos?",
+               "Separe o dinheiro da mudança do valor que cobriria um mês de renda menor."),
+}
+
+
 def gancho_seguro(item, tema):
+    if item["id"] in ANGULOS:
+        return ANGULOS[item["id"]][0]
     if re.search(r"\d|R\$|zona sul", item["gancho"], re.I):
         return f"{tema} • o que conferir antes de decidir?"
     return item["gancho"]
 
 
-def opcoes(itens, biblia):
+def titulo_publico(item, tema, grupo):
+    gancho = gancho_seguro(item, tema)
+    if grupo == "Primeiro imóvel":
+        return gancho
+    return f"{local.PUBLICOS[grupo][1]} • {gancho}"
+
+
+def opcoes(itens, biblia, audiencia="Primeiro imóvel"):
     temas = {x["ID"]: x["Tema"] for x in biblia}
     return {k: [dict(id=x["id"], formato=x["formato"], data_planejada=x["data_planejada"],
-                     apoio=APOIO[x["id"]], gancho=gancho_seguro(x, temas[APOIO[x["id"]]]))
+                     apoio=APOIO[x["id"]], gancho=titulo_publico(x, temas[APOIO[x["id"]]], audiencia))
                 for x in grupo]
             for k, grupo in semanas(itens).items()
             if all(APOIO.get(x["id"]) in temas for x in grupo)}
@@ -103,17 +123,27 @@ def semana(estado, itens, biblia, chave):
         if not apoio:
             raise ValueError("Pauta sem correspondência na Bíblia. Revise o acervo.")
         tema = apoio["Tema"]
-        gancho = gancho_seguro(item, tema)
+        audiencia = local.publico(m["publico"])
+        gancho = titulo_publico(item, tema, audiencia)
+        _, _, conselho, chamada = local.PUBLICOS[audiencia]
         passos = [apoio.get(f"Página {n}", "") for n in (2, 3, 4)]
         passos = [t for t in passos if t and not re.search(r"\d|R\$|zona sul|creci", t, re.I)]
-        roteiro = "\n".join([gancho, f"Hoje o assunto é {pilar.lower()} em {m['territorio']}.",
-                             *passos, f"Que dúvida sobre {tema.lower()} ficou para você?"])
+        # O gancho selecionado permanece idêntico ao mostrado na prévia.
+        guia = passos or [f"Confirme quais regras valem para {tema.lower()} no canal oficial."]
+        if item["id"] in ANGULOS:
+            guia = [ANGULOS[item["id"]][1], *guia[:1]]
+        blocos = [gancho, conselho, *guia] if i%2 else [gancho, *guia, conselho]
+        fechamento = [chamada, f"Anote o que precisa confirmar sobre {tema.lower()}.",
+                       "Leve essa questão para a próxima conversa.",
+                       f"Que informação falta para comparar as opções de {tema.lower()}?",
+                       "Guarde esse roteiro para conferir antes de decidir."][i%5]
+        roteiro = "\n".join(dict.fromkeys([*blocos,fechamento]))
         propostas.append(dict(titulo=gancho, formato=item["formato"], calendario_id=item["id"],
                               estrategia={"pilar": pilar, "etapa": item["fase"]},
                               briefing={"publico": m["publico"], "dor": m["dor"], "objetivo": m["promessa"]},
                               direcao=f"{m['nicho']} • {m['foco']} • revisar condições e vigência antes de usar.",
                               referencias=[f"Calendário {item['id']}", f"Bíblia {apoio['ID']} • {tema}"],
-                              roteiro=roteiro, legenda=f"{gancho} Qual é sua dúvida sobre {tema.lower()}?"))
+                              roteiro=roteiro, legenda=f"{gancho} {conselho} {fechamento}"))
     return propostas
 
 

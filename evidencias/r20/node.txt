@@ -1,0 +1,33 @@
+✔ editor • preserva quatro famílias, três formatos e assinatura isolada (14.747449ms)
+✔ editor • recusa foto sem direitos ou fonte externa (0.37988ms)
+✔ editor • texto exato inclui espaços, acentos, parágrafos e emoji (8.372328ms)
+✔ visão local • luminância dos extremos e paleta determinística (3.090229ms)
+✔ editor • preserva a identidade da família e impede substituição desconhecida (0.298734ms)
+✔ editor • as quatro direções têm posicionamento e tipografia próprios (16.091787ms)
+✔ campanha mantém texto, origem e família sem carregar aprovação (9.180702ms)
+✔ silêncio precisa ser comum a todos os canais e restaurável (13.656742ms)
+✔ ignora pausas curtas e detecta silêncio final (5.727874ms)
+✔ legendas editáveis com limites e tempos do original (0.842749ms)
+✔ zoom fica recortado no quadro e textos nas faixas externas (8.969572ms)
+✔ somente formatos aceitos pelo navegador (3.394088ms)
+✔ CSV com aspas, acentos, zero e células vazias (1.720464ms)
+✔ JSON sem métrica não inventa desempenho (0.253489ms)
+✔ recusa esquema ambíguo ou números inválidos (0.327782ms)
+✔ SRT, BOM, milissegundos, quebras e edição (22.127473ms)
+✔ VTT com nota, identificador e configuração de posição externa ignorada (7.423136ms)
+✔ transcrição só admite pacote pt-BR presente e modo local (2.865375ms)
+✔ cópia portátil conserva mídia e dados importados, rejeita arquivo truncado (6.831366ms)
+✔ preparo exige aprovação individual e revisão, sem efeito sobre calendário ou peça (0.564781ms)
+✔ cópia sem MIME conserva os bytes e continua recusando tipo não audiovisual (2.57368ms)
+✔ união de cortes sem dupla contagem ou mutação (3.688346ms)
+✔ cortes e velocidade remapeiam legendas e suprimem falas removidas (5.862148ms)
+✔ picos negativos e canais diferentes (0.228713ms)
+✔ restauração de ajustes e recusa de mídia externa (5.659734ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 25
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 754.526181
