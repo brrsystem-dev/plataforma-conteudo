@@ -11,3 +11,10 @@ Python 3.12.14 com Pillow e psycopg binary, Node 24.22.3. Unittest em 38,373 s, 
 - Capa criada por preview e salvar sobre AF-004 preservou o ID de origem mas perdeu a trava. Aprovação por outro usuário retornou 200.
 - Duas leituras seguidas de escritas independentes perderam a primeira inclusão de projeto. Lock de processo insuficiente.
 - Restauração v1 com a segunda miniatura inválida deixou a primeira gravada no destino.
+
+## Implementação e validação
+
+- Saúde, CRM e persistência integrados. Testes focados de saúde (10), CRM (3) e integridade (4, incluindo edição concorrente) estão incluídos na contagem final. Ver SAUDE10, CRM10 e DECISOES-TECNICAS.
+- A primeira repetição ampla teve 139 casos Python, uma falha por capturas PNG no checkout e um skip. A regra test_sem_original_no_pacote foi preservada. PNGs passaram para fora da árvore, com PDF no padrão da R8. Nenhuma asserção reduzida.
+- Aprovação não titular da capa passou de 200 para 403. A aprovação pelo titular permitiu exportar. A cópia da aprovada, seu refinamento e a derivação manual exigiram nova decisão. Edição obsoleta recebeu 409. A restauração interrompida preservou o estado anterior.
+- Nova suíte final com 143 casos Python (142 aprovados, zero falhas, 1 skip) e 14 de Node (todos aprovados). Auditorias de navegador e PostgreSQL isolado em ESTADO-ATUAL.
