@@ -1,0 +1,13 @@
+1 pausa(s) detectada(s). Apenas cortes aceitos são aplicados.
+Controles visíveis em 360
+Controles visíveis em 390
+Controles visíveis em 430
+['webm · vp8,opus', 'webm · vp9,opus', 'mp4 · vp9,opus']
+.webm vp8 opus 540x960 2.82 s de áudio decodificado
+.webm vp9 opus 540x960 2.82 s de áudio decodificado
+.mp4 vp9 opus 540x960 2.8 s de áudio decodificado
+Fallback pt-BR sem legenda inventada
+Reabertura de aba preservou mídia, edição e perfil
+Cópia inválida rejeitada, limpeza e restauração OK
+WebM sem MIME restaurado, mídia corrompida recusada
+Fila 360/390/430 • falha, retry, recarga e item único sem POST
