@@ -1,0 +1,131 @@
+{
+  "chromium": "156.0.8078.79",
+  "telas": [
+    {
+      "largura": 360,
+      "abas": [
+        "hoje",
+        "estrategia",
+        "af",
+        "criar",
+        "calendario",
+        "biblioteca",
+        "imagens",
+        "conversas",
+        "agencia",
+        "resultados",
+        "local",
+        "oficina",
+        "marca",
+        "compliance"
+      ],
+      "excesso_px": {},
+      "erros": []
+    },
+    {
+      "largura": 390,
+      "abas": [
+        "hoje",
+        "estrategia",
+        "af",
+        "criar",
+        "calendario",
+        "biblioteca",
+        "imagens",
+        "conversas",
+        "agencia",
+        "resultados",
+        "local",
+        "oficina",
+        "marca",
+        "compliance"
+      ],
+      "excesso_px": {},
+      "erros": []
+    },
+    {
+      "largura": 430,
+      "abas": [
+        "hoje",
+        "estrategia",
+        "af",
+        "criar",
+        "calendario",
+        "biblioteca",
+        "imagens",
+        "conversas",
+        "agencia",
+        "resultados",
+        "local",
+        "oficina",
+        "marca",
+        "compliance"
+      ],
+      "excesso_px": {},
+      "erros": []
+    },
+    {
+      "largura": 768,
+      "abas": [
+        "hoje",
+        "estrategia",
+        "af",
+        "criar",
+        "calendario",
+        "biblioteca",
+        "imagens",
+        "conversas",
+        "agencia",
+        "resultados",
+        "local",
+        "oficina",
+        "marca",
+        "compliance"
+      ],
+      "excesso_px": {},
+      "erros": []
+    },
+    {
+      "largura": 1366,
+      "abas": [
+        "hoje",
+        "estrategia",
+        "af",
+        "criar",
+        "calendario",
+        "biblioteca",
+        "imagens",
+        "conversas",
+        "agencia",
+        "resultados",
+        "local",
+        "oficina",
+        "marca",
+        "compliance"
+      ],
+      "excesso_px": {},
+      "erros": []
+    },
+    {
+      "largura": 1920,
+      "abas": [
+        "hoje",
+        "estrategia",
+        "af",
+        "criar",
+        "calendario",
+        "biblioteca",
+        "imagens",
+        "conversas",
+        "agencia",
+        "resultados",
+        "local",
+        "oficina",
+        "marca",
+        "compliance"
+      ],
+      "excesso_px": {},
+      "erros": []
+    }
+  ]
+}

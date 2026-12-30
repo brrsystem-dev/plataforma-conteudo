@@ -1,0 +1,3 @@
+Quatro conexões simultâneas, quatro inclusões preservadas
+Rollback de ativo e estado e restauração v2 com checksum OK
+Parada detectada e recuperação após reinício com quatro projetos OK
