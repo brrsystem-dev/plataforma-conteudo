@@ -1,0 +1,13 @@
+Campanha → editor → aprovação → download 1080x1350 OK
+Campanha, preferência, recarga, revogação e 720 itens OK
+320 15 [] {}
+360 15 [] {}
+375 15 [] {}
+390 15 [] {}
+412 15 [] {}
+430 15 [] {}
+768 15 [] {}
+1024 15 [] {}
+1366 15 [] {}
+1440 15 [] {}
+1920 15 [] {}
