@@ -1,0 +1,1338 @@
+[
+  {
+    "titulo": "Antes de devolver as chaves • O que precisa caber na sua rotina?",
+    "formato": "Reel",
+    "roteiro": "Antes de devolver as chaves • O que precisa caber na sua rotina?\nVeja quando termina o contrato de locação e se há multa de saída.\nUm endereço perto do trabalho pode ficar longe da escola.\nEscolha uma tarefa de todo dia e refaça o trajeto a partir do prédio.\nAnote a data em que o aluguel termina.",
+    "paginas": [],
+    "legenda": "Primeiro imóvel • Veja quando termina o contrato de locação e se há multa de saída. Escolha uma tarefa de todo dia e refaça o trajeto a partir do prédio. Anote a data em que o aluguel termina.",
+    "briefing": {
+      "publico": "Aluguel",
+      "tema": "Primeiro imóvel"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-035 • Imóvel na planta",
+      "Bíblia CA-036 • Imóvel pronto",
+      "Bíblia ES-035 • Imóvel na planta"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Antes de devolver as chaves • O que precisa caber na sua rotina?",
+    "formato": "Carrossel",
+    "roteiro": "Antes de devolver as chaves • O que precisa caber na sua rotina?\nUm endereço perto do trabalho pode ficar longe da escola.\nVeja quando termina o contrato de locação e se há multa de saída.\nEscolha uma tarefa de todo dia e refaça o trajeto a partir do prédio.\nAnote a data em que o aluguel termina.",
+    "paginas": [
+      {
+        "titulo": "Antes de devolver as chaves • O que precisa caber na sua rotina?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Um endereço perto do trabalho pode ficar longe da escola."
+      },
+      {
+        "titulo": "",
+        "texto": "Veja quando termina o contrato de locação e se há multa de saída."
+      },
+      {
+        "titulo": "",
+        "texto": "Escolha uma tarefa de todo dia e refaça o trajeto a partir do prédio."
+      },
+      {
+        "titulo": "",
+        "texto": "Anote a data em que o aluguel termina."
+      }
+    ],
+    "legenda": "Primeiro imóvel • Veja quando termina o contrato de locação e se há multa de saída. Escolha uma tarefa de todo dia e refaça o trajeto a partir do prédio. Anote a data em que o aluguel termina.",
+    "briefing": {
+      "publico": "Aluguel",
+      "tema": "Primeiro imóvel"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-035 • Imóvel na planta",
+      "Bíblia CA-036 • Imóvel pronto",
+      "Bíblia ES-035 • Imóvel na planta"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Antes de devolver as chaves • O que precisa caber na sua rotina?",
+    "formato": "Estático",
+    "roteiro": "Antes de devolver as chaves • O que precisa caber na sua rotina?\nEscolha uma tarefa de todo dia e refaça o trajeto a partir do prédio.",
+    "paginas": [],
+    "legenda": "Primeiro imóvel • Veja quando termina o contrato de locação e se há multa de saída. Escolha uma tarefa de todo dia e refaça o trajeto a partir do prédio. Anote a data em que o aluguel termina.",
+    "briefing": {
+      "publico": "Aluguel",
+      "tema": "Primeiro imóvel"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-035 • Imóvel na planta",
+      "Bíblia CA-036 • Imóvel pronto",
+      "Bíblia ES-035 • Imóvel na planta"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Antes de devolver as chaves • O que precisa caber na sua rotina?",
+    "formato": "Story",
+    "roteiro": "Antes de devolver as chaves • O que precisa caber na sua rotina?\nEscolha uma tarefa de todo dia e refaça o trajeto a partir do prédio.\nEnquete • Já conferiu ou ainda precisa verificar?\nAnote a data em que o aluguel termina.",
+    "paginas": [
+      {
+        "titulo": "Antes de devolver as chaves • O que precisa caber na sua rotina?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Escolha uma tarefa de todo dia e refaça o trajeto a partir do prédio."
+      },
+      {
+        "titulo": "",
+        "texto": "Enquete • Já conferiu ou ainda precisa verificar?"
+      },
+      {
+        "titulo": "",
+        "texto": "Anote a data em que o aluguel termina."
+      }
+    ],
+    "legenda": "Primeiro imóvel • Veja quando termina o contrato de locação e se há multa de saída. Escolha uma tarefa de todo dia e refaça o trajeto a partir do prédio. Anote a data em que o aluguel termina.",
+    "briefing": {
+      "publico": "Aluguel",
+      "tema": "Primeiro imóvel"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-035 • Imóvel na planta",
+      "Bíblia CA-036 • Imóvel pronto",
+      "Bíblia ES-035 • Imóvel na planta"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Quem trabalha por conta própria • O que sobra depois da mudança?",
+    "formato": "Reel",
+    "roteiro": "Quem trabalha por conta própria • O que sobra depois da mudança?\nGuarde os registros de recebimento e separe o faturamento da renda pessoal.\nInclua condomínio e manutenção na mesma conta da parcela.\nAnote moradia, transporte, mercado e uma reserva para imprevistos.\nConfira quais comprovantes o banco aceita.",
+    "paginas": [],
+    "legenda": "Organização financeira • Guarde os registros de recebimento e separe o faturamento da renda pessoal. Anote moradia, transporte, mercado e uma reserva para imprevistos. Confira quais comprovantes o banco aceita.",
+    "briefing": {
+      "publico": "Autônomo",
+      "tema": "Organização financeira"
+    },
+    "estilo": "pergunta",
+    "referencias": [],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Quem trabalha por conta própria • O que sobra depois da mudança?",
+    "formato": "Carrossel",
+    "roteiro": "Quem trabalha por conta própria • O que sobra depois da mudança?\nInclua condomínio e manutenção na mesma conta da parcela.\nGuarde os registros de recebimento e separe o faturamento da renda pessoal.\nAnote moradia, transporte, mercado e uma reserva para imprevistos.\nConfira quais comprovantes o banco aceita.",
+    "paginas": [
+      {
+        "titulo": "Quem trabalha por conta própria • O que sobra depois da mudança?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Inclua condomínio e manutenção na mesma conta da parcela."
+      },
+      {
+        "titulo": "",
+        "texto": "Guarde os registros de recebimento e separe o faturamento da renda pessoal."
+      },
+      {
+        "titulo": "",
+        "texto": "Anote moradia, transporte, mercado e uma reserva para imprevistos."
+      },
+      {
+        "titulo": "",
+        "texto": "Confira quais comprovantes o banco aceita."
+      }
+    ],
+    "legenda": "Organização financeira • Guarde os registros de recebimento e separe o faturamento da renda pessoal. Anote moradia, transporte, mercado e uma reserva para imprevistos. Confira quais comprovantes o banco aceita.",
+    "briefing": {
+      "publico": "Autônomo",
+      "tema": "Organização financeira"
+    },
+    "estilo": "pergunta",
+    "referencias": [],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Quem trabalha por conta própria • O que sobra depois da mudança?",
+    "formato": "Estático",
+    "roteiro": "Quem trabalha por conta própria • O que sobra depois da mudança?\nAnote moradia, transporte, mercado e uma reserva para imprevistos.",
+    "paginas": [],
+    "legenda": "Organização financeira • Guarde os registros de recebimento e separe o faturamento da renda pessoal. Anote moradia, transporte, mercado e uma reserva para imprevistos. Confira quais comprovantes o banco aceita.",
+    "briefing": {
+      "publico": "Autônomo",
+      "tema": "Organização financeira"
+    },
+    "estilo": "pergunta",
+    "referencias": [],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Quem trabalha por conta própria • O que sobra depois da mudança?",
+    "formato": "Story",
+    "roteiro": "Quem trabalha por conta própria • O que sobra depois da mudança?\nAnote moradia, transporte, mercado e uma reserva para imprevistos.\nEnquete • Já conferiu ou ainda precisa verificar?\nConfira quais comprovantes o banco aceita.",
+    "paginas": [
+      {
+        "titulo": "Quem trabalha por conta própria • O que sobra depois da mudança?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Anote moradia, transporte, mercado e uma reserva para imprevistos."
+      },
+      {
+        "titulo": "",
+        "texto": "Enquete • Já conferiu ou ainda precisa verificar?"
+      },
+      {
+        "titulo": "",
+        "texto": "Confira quais comprovantes o banco aceita."
+      }
+    ],
+    "legenda": "Organização financeira • Guarde os registros de recebimento e separe o faturamento da renda pessoal. Anote moradia, transporte, mercado e uma reserva para imprevistos. Confira quais comprovantes o banco aceita.",
+    "briefing": {
+      "publico": "Autônomo",
+      "tema": "Organização financeira"
+    },
+    "estilo": "pergunta",
+    "referencias": [],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "No mês de menor renda • Saldo disponível significa saldo liberado?",
+    "formato": "Reel",
+    "roteiro": "No mês de menor renda • Saldo disponível significa saldo liberado?\nCompare um mês bom com outro de poucas entradas.\nAntes de contar com o saldo na entrada, confirme as regras para seu caso.\nConfira o extrato e leve suas dúvidas ao agente financeiro.\nTeste a conta com o menor valor disponível.",
+    "paginas": [],
+    "legenda": "FGTS • Compare um mês bom com outro de poucas entradas. Confira o extrato e leve suas dúvidas ao agente financeiro. Teste a conta com o menor valor disponível.",
+    "briefing": {
+      "publico": "Renda variável",
+      "tema": "FGTS"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-010 • FGTS",
+      "Bíblia ES-010 • FGTS",
+      "Bíblia RE-010 • FGTS"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "No mês de menor renda • Saldo disponível significa saldo liberado?",
+    "formato": "Carrossel",
+    "roteiro": "No mês de menor renda • Saldo disponível significa saldo liberado?\nAntes de contar com o saldo na entrada, confirme as regras para seu caso.\nCompare um mês bom com outro de poucas entradas.\nConfira o extrato e leve suas dúvidas ao agente financeiro.\nTeste a conta com o menor valor disponível.",
+    "paginas": [
+      {
+        "titulo": "No mês de menor renda • Saldo disponível significa saldo liberado?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Antes de contar com o saldo na entrada, confirme as regras para seu caso."
+      },
+      {
+        "titulo": "",
+        "texto": "Compare um mês bom com outro de poucas entradas."
+      },
+      {
+        "titulo": "",
+        "texto": "Confira o extrato e leve suas dúvidas ao agente financeiro."
+      },
+      {
+        "titulo": "",
+        "texto": "Teste a conta com o menor valor disponível."
+      }
+    ],
+    "legenda": "FGTS • Compare um mês bom com outro de poucas entradas. Confira o extrato e leve suas dúvidas ao agente financeiro. Teste a conta com o menor valor disponível.",
+    "briefing": {
+      "publico": "Renda variável",
+      "tema": "FGTS"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-010 • FGTS",
+      "Bíblia ES-010 • FGTS",
+      "Bíblia RE-010 • FGTS"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "No mês de menor renda • Saldo disponível significa saldo liberado?",
+    "formato": "Estático",
+    "roteiro": "No mês de menor renda • Saldo disponível significa saldo liberado?\nConfira o extrato e leve suas dúvidas ao agente financeiro.",
+    "paginas": [],
+    "legenda": "FGTS • Compare um mês bom com outro de poucas entradas. Confira o extrato e leve suas dúvidas ao agente financeiro. Teste a conta com o menor valor disponível.",
+    "briefing": {
+      "publico": "Renda variável",
+      "tema": "FGTS"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-010 • FGTS",
+      "Bíblia ES-010 • FGTS",
+      "Bíblia RE-010 • FGTS"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "No mês de menor renda • Saldo disponível significa saldo liberado?",
+    "formato": "Story",
+    "roteiro": "No mês de menor renda • Saldo disponível significa saldo liberado?\nConfira o extrato e leve suas dúvidas ao agente financeiro.\nEnquete • Já conferiu ou ainda precisa verificar?\nTeste a conta com o menor valor disponível.",
+    "paginas": [
+      {
+        "titulo": "No mês de menor renda • Saldo disponível significa saldo liberado?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Confira o extrato e leve suas dúvidas ao agente financeiro."
+      },
+      {
+        "titulo": "",
+        "texto": "Enquete • Já conferiu ou ainda precisa verificar?"
+      },
+      {
+        "titulo": "",
+        "texto": "Teste a conta com o menor valor disponível."
+      }
+    ],
+    "legenda": "FGTS • Compare um mês bom com outro de poucas entradas. Confira o extrato e leve suas dúvidas ao agente financeiro. Teste a conta com o menor valor disponível.",
+    "briefing": {
+      "publico": "Renda variável",
+      "tema": "FGTS"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-010 • FGTS",
+      "Bíblia ES-010 • FGTS",
+      "Bíblia RE-010 • FGTS"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Na primeira compra • Qual informação vale para a sua família?",
+    "formato": "Reel",
+    "roteiro": "Na primeira compra • Qual informação vale para a sua família?\nPeça uma explicação por escrito sobre cada etapa antes de assinar.\nPeça uma simulação atualizada e confira as condições no canal oficial.\nReúna os comprovantes de quem vai compor a renda.\nLeve a dúvida mais importante à próxima visita.",
+    "paginas": [],
+    "legenda": "Minha Casa Minha Vida • Peça uma explicação por escrito sobre cada etapa antes de assinar. Reúna os comprovantes de quem vai compor a renda. Leve a dúvida mais importante à próxima visita.",
+    "briefing": {
+      "publico": "Primeiro imóvel",
+      "tema": "Minha Casa Minha Vida"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-049 • Home office",
+      "Bíblia CA-053 • Ônibus",
+      "Bíblia CA-075 • Cozinha"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Na primeira compra • Qual informação vale para a sua família?",
+    "formato": "Carrossel",
+    "roteiro": "Na primeira compra • Qual informação vale para a sua família?\nPeça uma simulação atualizada e confira as condições no canal oficial.\nPeça uma explicação por escrito sobre cada etapa antes de assinar.\nReúna os comprovantes de quem vai compor a renda.\nLeve a dúvida mais importante à próxima visita.",
+    "paginas": [
+      {
+        "titulo": "Na primeira compra • Qual informação vale para a sua família?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Peça uma simulação atualizada e confira as condições no canal oficial."
+      },
+      {
+        "titulo": "",
+        "texto": "Peça uma explicação por escrito sobre cada etapa antes de assinar."
+      },
+      {
+        "titulo": "",
+        "texto": "Reúna os comprovantes de quem vai compor a renda."
+      },
+      {
+        "titulo": "",
+        "texto": "Leve a dúvida mais importante à próxima visita."
+      }
+    ],
+    "legenda": "Minha Casa Minha Vida • Peça uma explicação por escrito sobre cada etapa antes de assinar. Reúna os comprovantes de quem vai compor a renda. Leve a dúvida mais importante à próxima visita.",
+    "briefing": {
+      "publico": "Primeiro imóvel",
+      "tema": "Minha Casa Minha Vida"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-049 • Home office",
+      "Bíblia CA-053 • Ônibus",
+      "Bíblia CA-075 • Cozinha"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Na primeira compra • Qual informação vale para a sua família?",
+    "formato": "Estático",
+    "roteiro": "Na primeira compra • Qual informação vale para a sua família?\nReúna os comprovantes de quem vai compor a renda.",
+    "paginas": [],
+    "legenda": "Minha Casa Minha Vida • Peça uma explicação por escrito sobre cada etapa antes de assinar. Reúna os comprovantes de quem vai compor a renda. Leve a dúvida mais importante à próxima visita.",
+    "briefing": {
+      "publico": "Primeiro imóvel",
+      "tema": "Minha Casa Minha Vida"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-049 • Home office",
+      "Bíblia CA-053 • Ônibus",
+      "Bíblia CA-075 • Cozinha"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Na primeira compra • Qual informação vale para a sua família?",
+    "formato": "Story",
+    "roteiro": "Na primeira compra • Qual informação vale para a sua família?\nReúna os comprovantes de quem vai compor a renda.\nEnquete • Já conferiu ou ainda precisa verificar?\nLeve a dúvida mais importante à próxima visita.",
+    "paginas": [
+      {
+        "titulo": "Na primeira compra • Qual informação vale para a sua família?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Reúna os comprovantes de quem vai compor a renda."
+      },
+      {
+        "titulo": "",
+        "texto": "Enquete • Já conferiu ou ainda precisa verificar?"
+      },
+      {
+        "titulo": "",
+        "texto": "Leve a dúvida mais importante à próxima visita."
+      }
+    ],
+    "legenda": "Minha Casa Minha Vida • Peça uma explicação por escrito sobre cada etapa antes de assinar. Reúna os comprovantes de quem vai compor a renda. Leve a dúvida mais importante à próxima visita.",
+    "briefing": {
+      "publico": "Primeiro imóvel",
+      "tema": "Minha Casa Minha Vida"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-049 • Home office",
+      "Bíblia CA-053 • Ônibus",
+      "Bíblia CA-075 • Cozinha"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Entre dois endereços • E quando o mês é mais fraco?",
+    "formato": "Reel",
+    "roteiro": "Entre dois endereços • E quando o mês é mais fraco?\nCompare o tempo de porta a porta num dia útil.\nUse também um mês de receita baixa para testar o orçamento.\nSepare gastos do trabalho e despesas de casa.\nQual trajeto vale testar primeiro?",
+    "paginas": [],
+    "legenda": "Renda variável • Compare o tempo de porta a porta num dia útil. Separe gastos do trabalho e despesas de casa. Qual trajeto vale testar primeiro?",
+    "briefing": {
+      "publico": "Localização",
+      "tema": "Renda variável"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-004 • Renda de R$ 4 mil",
+      "Bíblia CA-006 • Renda de R$ 6 mil",
+      "Bíblia CA-007 • Renda de R$ 8 mil"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Entre dois endereços • E quando o mês é mais fraco?",
+    "formato": "Carrossel",
+    "roteiro": "Entre dois endereços • E quando o mês é mais fraco?\nUse também um mês de receita baixa para testar o orçamento.\nCompare o tempo de porta a porta num dia útil.\nSepare gastos do trabalho e despesas de casa.\nQual trajeto vale testar primeiro?",
+    "paginas": [
+      {
+        "titulo": "Entre dois endereços • E quando o mês é mais fraco?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Use também um mês de receita baixa para testar o orçamento."
+      },
+      {
+        "titulo": "",
+        "texto": "Compare o tempo de porta a porta num dia útil."
+      },
+      {
+        "titulo": "",
+        "texto": "Separe gastos do trabalho e despesas de casa."
+      },
+      {
+        "titulo": "",
+        "texto": "Qual trajeto vale testar primeiro?"
+      }
+    ],
+    "legenda": "Renda variável • Compare o tempo de porta a porta num dia útil. Separe gastos do trabalho e despesas de casa. Qual trajeto vale testar primeiro?",
+    "briefing": {
+      "publico": "Localização",
+      "tema": "Renda variável"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-004 • Renda de R$ 4 mil",
+      "Bíblia CA-006 • Renda de R$ 6 mil",
+      "Bíblia CA-007 • Renda de R$ 8 mil"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Entre dois endereços • E quando o mês é mais fraco?",
+    "formato": "Estático",
+    "roteiro": "Entre dois endereços • E quando o mês é mais fraco?\nSepare gastos do trabalho e despesas de casa.",
+    "paginas": [],
+    "legenda": "Renda variável • Compare o tempo de porta a porta num dia útil. Separe gastos do trabalho e despesas de casa. Qual trajeto vale testar primeiro?",
+    "briefing": {
+      "publico": "Localização",
+      "tema": "Renda variável"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-004 • Renda de R$ 4 mil",
+      "Bíblia CA-006 • Renda de R$ 6 mil",
+      "Bíblia CA-007 • Renda de R$ 8 mil"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Entre dois endereços • E quando o mês é mais fraco?",
+    "formato": "Story",
+    "roteiro": "Entre dois endereços • E quando o mês é mais fraco?\nSepare gastos do trabalho e despesas de casa.\nEnquete • Já conferiu ou ainda precisa verificar?\nQual trajeto vale testar primeiro?",
+    "paginas": [
+      {
+        "titulo": "Entre dois endereços • E quando o mês é mais fraco?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Separe gastos do trabalho e despesas de casa."
+      },
+      {
+        "titulo": "",
+        "texto": "Enquete • Já conferiu ou ainda precisa verificar?"
+      },
+      {
+        "titulo": "",
+        "texto": "Qual trajeto vale testar primeiro?"
+      }
+    ],
+    "legenda": "Renda variável • Compare o tempo de porta a porta num dia útil. Separe gastos do trabalho e despesas de casa. Qual trajeto vale testar primeiro?",
+    "briefing": {
+      "publico": "Localização",
+      "tema": "Renda variável"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-004 • Renda de R$ 4 mil",
+      "Bíblia CA-006 • Renda de R$ 6 mil",
+      "Bíblia CA-007 • Renda de R$ 8 mil"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Com os papéis em mãos • Como é voltar para casa à noite?",
+    "formato": "Reel",
+    "roteiro": "Com os papéis em mãos • Como é voltar para casa à noite?\nConfira datas de emissão e divergências de cadastro.\nConfira a caminhada desde o ponto de ônibus até o portão.\nFaça o percurso no horário em que você costuma voltar.\nMarque o que falta atualizar.",
+    "paginas": [],
+    "legenda": "Escolha do bairro • Confira datas de emissão e divergências de cadastro. Faça o percurso no horário em que você costuma voltar. Marque o que falta atualizar.",
+    "briefing": {
+      "publico": "Documentação",
+      "tema": "Escolha do bairro"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-071 • Saúde bairro",
+      "Bíblia ES-071 • Saúde bairro",
+      "Bíblia RE-071 • Saúde bairro"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Com os papéis em mãos • Como é voltar para casa à noite?",
+    "formato": "Carrossel",
+    "roteiro": "Com os papéis em mãos • Como é voltar para casa à noite?\nConfira a caminhada desde o ponto de ônibus até o portão.\nConfira datas de emissão e divergências de cadastro.\nFaça o percurso no horário em que você costuma voltar.\nMarque o que falta atualizar.",
+    "paginas": [
+      {
+        "titulo": "Com os papéis em mãos • Como é voltar para casa à noite?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Confira a caminhada desde o ponto de ônibus até o portão."
+      },
+      {
+        "titulo": "",
+        "texto": "Confira datas de emissão e divergências de cadastro."
+      },
+      {
+        "titulo": "",
+        "texto": "Faça o percurso no horário em que você costuma voltar."
+      },
+      {
+        "titulo": "",
+        "texto": "Marque o que falta atualizar."
+      }
+    ],
+    "legenda": "Escolha do bairro • Confira datas de emissão e divergências de cadastro. Faça o percurso no horário em que você costuma voltar. Marque o que falta atualizar.",
+    "briefing": {
+      "publico": "Documentação",
+      "tema": "Escolha do bairro"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-071 • Saúde bairro",
+      "Bíblia ES-071 • Saúde bairro",
+      "Bíblia RE-071 • Saúde bairro"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Com os papéis em mãos • Como é voltar para casa à noite?",
+    "formato": "Estático",
+    "roteiro": "Com os papéis em mãos • Como é voltar para casa à noite?\nFaça o percurso no horário em que você costuma voltar.",
+    "paginas": [],
+    "legenda": "Escolha do bairro • Confira datas de emissão e divergências de cadastro. Faça o percurso no horário em que você costuma voltar. Marque o que falta atualizar.",
+    "briefing": {
+      "publico": "Documentação",
+      "tema": "Escolha do bairro"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-071 • Saúde bairro",
+      "Bíblia ES-071 • Saúde bairro",
+      "Bíblia RE-071 • Saúde bairro"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Com os papéis em mãos • Como é voltar para casa à noite?",
+    "formato": "Story",
+    "roteiro": "Com os papéis em mãos • Como é voltar para casa à noite?\nFaça o percurso no horário em que você costuma voltar.\nEnquete • Já conferiu ou ainda precisa verificar?\nMarque o que falta atualizar.",
+    "paginas": [
+      {
+        "titulo": "Com os papéis em mãos • Como é voltar para casa à noite?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Faça o percurso no horário em que você costuma voltar."
+      },
+      {
+        "titulo": "",
+        "texto": "Enquete • Já conferiu ou ainda precisa verificar?"
+      },
+      {
+        "titulo": "",
+        "texto": "Marque o que falta atualizar."
+      }
+    ],
+    "legenda": "Escolha do bairro • Confira datas de emissão e divergências de cadastro. Faça o percurso no horário em que você costuma voltar. Marque o que falta atualizar.",
+    "briefing": {
+      "publico": "Documentação",
+      "tema": "Escolha do bairro"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-071 • Saúde bairro",
+      "Bíblia ES-071 • Saúde bairro",
+      "Bíblia RE-071 • Saúde bairro"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Antes de devolver as chaves • Os dados dos documentos conferem?",
+    "formato": "Reel",
+    "roteiro": "Antes de devolver as chaves • Os dados dos documentos conferem?\nVeja quando termina o contrato de locação e se há multa de saída.\nPeça uma lista atualizada antes de enviar qualquer arquivo.\nCompare nome e endereço nos comprovantes.\nAnote a data em que o aluguel termina.",
+    "paginas": [],
+    "legenda": "Documentação • Veja quando termina o contrato de locação e se há multa de saída. Compare nome e endereço nos comprovantes. Anote a data em que o aluguel termina.",
+    "briefing": {
+      "publico": "Aluguel",
+      "tema": "Documentação"
+    },
+    "estilo": "pergunta",
+    "referencias": [],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Antes de devolver as chaves • Os dados dos documentos conferem?",
+    "formato": "Carrossel",
+    "roteiro": "Antes de devolver as chaves • Os dados dos documentos conferem?\nPeça uma lista atualizada antes de enviar qualquer arquivo.\nVeja quando termina o contrato de locação e se há multa de saída.\nCompare nome e endereço nos comprovantes.\nAnote a data em que o aluguel termina.",
+    "paginas": [
+      {
+        "titulo": "Antes de devolver as chaves • Os dados dos documentos conferem?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Peça uma lista atualizada antes de enviar qualquer arquivo."
+      },
+      {
+        "titulo": "",
+        "texto": "Veja quando termina o contrato de locação e se há multa de saída."
+      },
+      {
+        "titulo": "",
+        "texto": "Compare nome e endereço nos comprovantes."
+      },
+      {
+        "titulo": "",
+        "texto": "Anote a data em que o aluguel termina."
+      }
+    ],
+    "legenda": "Documentação • Veja quando termina o contrato de locação e se há multa de saída. Compare nome e endereço nos comprovantes. Anote a data em que o aluguel termina.",
+    "briefing": {
+      "publico": "Aluguel",
+      "tema": "Documentação"
+    },
+    "estilo": "pergunta",
+    "referencias": [],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Antes de devolver as chaves • Os dados dos documentos conferem?",
+    "formato": "Estático",
+    "roteiro": "Antes de devolver as chaves • Os dados dos documentos conferem?\nCompare nome e endereço nos comprovantes.",
+    "paginas": [],
+    "legenda": "Documentação • Veja quando termina o contrato de locação e se há multa de saída. Compare nome e endereço nos comprovantes. Anote a data em que o aluguel termina.",
+    "briefing": {
+      "publico": "Aluguel",
+      "tema": "Documentação"
+    },
+    "estilo": "pergunta",
+    "referencias": [],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Antes de devolver as chaves • Os dados dos documentos conferem?",
+    "formato": "Story",
+    "roteiro": "Antes de devolver as chaves • Os dados dos documentos conferem?\nCompare nome e endereço nos comprovantes.\nEnquete • Já conferiu ou ainda precisa verificar?\nAnote a data em que o aluguel termina.",
+    "paginas": [
+      {
+        "titulo": "Antes de devolver as chaves • Os dados dos documentos conferem?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Compare nome e endereço nos comprovantes."
+      },
+      {
+        "titulo": "",
+        "texto": "Enquete • Já conferiu ou ainda precisa verificar?"
+      },
+      {
+        "titulo": "",
+        "texto": "Anote a data em que o aluguel termina."
+      }
+    ],
+    "legenda": "Documentação • Veja quando termina o contrato de locação e se há multa de saída. Compare nome e endereço nos comprovantes. Anote a data em que o aluguel termina.",
+    "briefing": {
+      "publico": "Aluguel",
+      "tema": "Documentação"
+    },
+    "estilo": "pergunta",
+    "referencias": [],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Quem trabalha por conta própria • É perto do metrô ou da entrada da estação?",
+    "formato": "Reel",
+    "roteiro": "Quem trabalha por conta própria • É perto do metrô ou da entrada da estação?\nGuarde os registros de recebimento e separe o faturamento da renda pessoal.\nSome a espera e as baldeações ao tempo de viagem.\nCronometre o caminho a pé, incluindo as travessias.\nConfira quais comprovantes o banco aceita.",
+    "paginas": [],
+    "legenda": "Transporte e mobilidade • Guarde os registros de recebimento e separe o faturamento da renda pessoal. Cronometre o caminho a pé, incluindo as travessias. Confira quais comprovantes o banco aceita.",
+    "briefing": {
+      "publico": "Autônomo",
+      "tema": "Transporte e mobilidade"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-051 • Mobilidade",
+      "Bíblia ES-051 • Mobilidade",
+      "Bíblia RE-051 • Mobilidade"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Quem trabalha por conta própria • É perto do metrô ou da entrada da estação?",
+    "formato": "Carrossel",
+    "roteiro": "Quem trabalha por conta própria • É perto do metrô ou da entrada da estação?\nSome a espera e as baldeações ao tempo de viagem.\nGuarde os registros de recebimento e separe o faturamento da renda pessoal.\nCronometre o caminho a pé, incluindo as travessias.\nConfira quais comprovantes o banco aceita.",
+    "paginas": [
+      {
+        "titulo": "Quem trabalha por conta própria • É perto do metrô ou da entrada da estação?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Some a espera e as baldeações ao tempo de viagem."
+      },
+      {
+        "titulo": "",
+        "texto": "Guarde os registros de recebimento e separe o faturamento da renda pessoal."
+      },
+      {
+        "titulo": "",
+        "texto": "Cronometre o caminho a pé, incluindo as travessias."
+      },
+      {
+        "titulo": "",
+        "texto": "Confira quais comprovantes o banco aceita."
+      }
+    ],
+    "legenda": "Transporte e mobilidade • Guarde os registros de recebimento e separe o faturamento da renda pessoal. Cronometre o caminho a pé, incluindo as travessias. Confira quais comprovantes o banco aceita.",
+    "briefing": {
+      "publico": "Autônomo",
+      "tema": "Transporte e mobilidade"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-051 • Mobilidade",
+      "Bíblia ES-051 • Mobilidade",
+      "Bíblia RE-051 • Mobilidade"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Quem trabalha por conta própria • É perto do metrô ou da entrada da estação?",
+    "formato": "Estático",
+    "roteiro": "Quem trabalha por conta própria • É perto do metrô ou da entrada da estação?\nCronometre o caminho a pé, incluindo as travessias.",
+    "paginas": [],
+    "legenda": "Transporte e mobilidade • Guarde os registros de recebimento e separe o faturamento da renda pessoal. Cronometre o caminho a pé, incluindo as travessias. Confira quais comprovantes o banco aceita.",
+    "briefing": {
+      "publico": "Autônomo",
+      "tema": "Transporte e mobilidade"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-051 • Mobilidade",
+      "Bíblia ES-051 • Mobilidade",
+      "Bíblia RE-051 • Mobilidade"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Quem trabalha por conta própria • É perto do metrô ou da entrada da estação?",
+    "formato": "Story",
+    "roteiro": "Quem trabalha por conta própria • É perto do metrô ou da entrada da estação?\nCronometre o caminho a pé, incluindo as travessias.\nEnquete • Já conferiu ou ainda precisa verificar?\nConfira quais comprovantes o banco aceita.",
+    "paginas": [
+      {
+        "titulo": "Quem trabalha por conta própria • É perto do metrô ou da entrada da estação?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Cronometre o caminho a pé, incluindo as travessias."
+      },
+      {
+        "titulo": "",
+        "texto": "Enquete • Já conferiu ou ainda precisa verificar?"
+      },
+      {
+        "titulo": "",
+        "texto": "Confira quais comprovantes o banco aceita."
+      }
+    ],
+    "legenda": "Transporte e mobilidade • Guarde os registros de recebimento e separe o faturamento da renda pessoal. Cronometre o caminho a pé, incluindo as travessias. Confira quais comprovantes o banco aceita.",
+    "briefing": {
+      "publico": "Autônomo",
+      "tema": "Transporte e mobilidade"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-051 • Mobilidade",
+      "Bíblia ES-051 • Mobilidade",
+      "Bíblia RE-051 • Mobilidade"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "No mês de menor renda • Quando você precisa das chaves?",
+    "formato": "Reel",
+    "roteiro": "No mês de menor renda • Quando você precisa das chaves?\nCompare um mês bom com outro de poucas entradas.\nConsidere as despesas de moradia até a entrega.\nColoque a data de mudança ao lado do prazo previsto no contrato.\nTeste a conta com o menor valor disponível.",
+    "paginas": [],
+    "legenda": "Pronto ou na planta • Compare um mês bom com outro de poucas entradas. Coloque a data de mudança ao lado do prazo previsto no contrato. Teste a conta com o menor valor disponível.",
+    "briefing": {
+      "publico": "Renda variável",
+      "tema": "Pronto ou na planta"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-036 • Imóvel pronto",
+      "Bíblia ES-036 • Imóvel pronto",
+      "Bíblia RE-036 • Imóvel pronto"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "No mês de menor renda • Quando você precisa das chaves?",
+    "formato": "Carrossel",
+    "roteiro": "No mês de menor renda • Quando você precisa das chaves?\nConsidere as despesas de moradia até a entrega.\nCompare um mês bom com outro de poucas entradas.\nColoque a data de mudança ao lado do prazo previsto no contrato.\nTeste a conta com o menor valor disponível.",
+    "paginas": [
+      {
+        "titulo": "No mês de menor renda • Quando você precisa das chaves?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Considere as despesas de moradia até a entrega."
+      },
+      {
+        "titulo": "",
+        "texto": "Compare um mês bom com outro de poucas entradas."
+      },
+      {
+        "titulo": "",
+        "texto": "Coloque a data de mudança ao lado do prazo previsto no contrato."
+      },
+      {
+        "titulo": "",
+        "texto": "Teste a conta com o menor valor disponível."
+      }
+    ],
+    "legenda": "Pronto ou na planta • Compare um mês bom com outro de poucas entradas. Coloque a data de mudança ao lado do prazo previsto no contrato. Teste a conta com o menor valor disponível.",
+    "briefing": {
+      "publico": "Renda variável",
+      "tema": "Pronto ou na planta"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-036 • Imóvel pronto",
+      "Bíblia ES-036 • Imóvel pronto",
+      "Bíblia RE-036 • Imóvel pronto"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "No mês de menor renda • Quando você precisa das chaves?",
+    "formato": "Estático",
+    "roteiro": "No mês de menor renda • Quando você precisa das chaves?\nColoque a data de mudança ao lado do prazo previsto no contrato.",
+    "paginas": [],
+    "legenda": "Pronto ou na planta • Compare um mês bom com outro de poucas entradas. Coloque a data de mudança ao lado do prazo previsto no contrato. Teste a conta com o menor valor disponível.",
+    "briefing": {
+      "publico": "Renda variável",
+      "tema": "Pronto ou na planta"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-036 • Imóvel pronto",
+      "Bíblia ES-036 • Imóvel pronto",
+      "Bíblia RE-036 • Imóvel pronto"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "No mês de menor renda • Quando você precisa das chaves?",
+    "formato": "Story",
+    "roteiro": "No mês de menor renda • Quando você precisa das chaves?\nColoque a data de mudança ao lado do prazo previsto no contrato.\nEnquete • Já conferiu ou ainda precisa verificar?\nTeste a conta com o menor valor disponível.",
+    "paginas": [
+      {
+        "titulo": "No mês de menor renda • Quando você precisa das chaves?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Coloque a data de mudança ao lado do prazo previsto no contrato."
+      },
+      {
+        "titulo": "",
+        "texto": "Enquete • Já conferiu ou ainda precisa verificar?"
+      },
+      {
+        "titulo": "",
+        "texto": "Teste a conta com o menor valor disponível."
+      }
+    ],
+    "legenda": "Pronto ou na planta • Compare um mês bom com outro de poucas entradas. Coloque a data de mudança ao lado do prazo previsto no contrato. Teste a conta com o menor valor disponível.",
+    "briefing": {
+      "publico": "Renda variável",
+      "tema": "Pronto ou na planta"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-036 • Imóvel pronto",
+      "Bíblia ES-036 • Imóvel pronto",
+      "Bíblia RE-036 • Imóvel pronto"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Na primeira compra • A sua mesa passa pela porta?",
+    "formato": "Reel",
+    "roteiro": "Na primeira compra • A sua mesa passa pela porta?\nPeça uma explicação por escrito sobre cada etapa antes de assinar.\nObserve também os pontos de tomada e a abertura das janelas.\nLeve as medidas dos móveis e confira as passagens.\nLeve a dúvida mais importante à próxima visita.",
+    "paginas": [],
+    "legenda": "Visita ao imóvel • Peça uma explicação por escrito sobre cada etapa antes de assinar. Leve as medidas dos móveis e confira as passagens. Leve a dúvida mais importante à próxima visita.",
+    "briefing": {
+      "publico": "Primeiro imóvel",
+      "tema": "Visita ao imóvel"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-035 • Imóvel na planta",
+      "Bíblia CA-036 • Imóvel pronto",
+      "Bíblia CA-083 • Visita"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Na primeira compra • A sua mesa passa pela porta?",
+    "formato": "Carrossel",
+    "roteiro": "Na primeira compra • A sua mesa passa pela porta?\nObserve também os pontos de tomada e a abertura das janelas.\nPeça uma explicação por escrito sobre cada etapa antes de assinar.\nLeve as medidas dos móveis e confira as passagens.\nLeve a dúvida mais importante à próxima visita.",
+    "paginas": [
+      {
+        "titulo": "Na primeira compra • A sua mesa passa pela porta?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Observe também os pontos de tomada e a abertura das janelas."
+      },
+      {
+        "titulo": "",
+        "texto": "Peça uma explicação por escrito sobre cada etapa antes de assinar."
+      },
+      {
+        "titulo": "",
+        "texto": "Leve as medidas dos móveis e confira as passagens."
+      },
+      {
+        "titulo": "",
+        "texto": "Leve a dúvida mais importante à próxima visita."
+      }
+    ],
+    "legenda": "Visita ao imóvel • Peça uma explicação por escrito sobre cada etapa antes de assinar. Leve as medidas dos móveis e confira as passagens. Leve a dúvida mais importante à próxima visita.",
+    "briefing": {
+      "publico": "Primeiro imóvel",
+      "tema": "Visita ao imóvel"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-035 • Imóvel na planta",
+      "Bíblia CA-036 • Imóvel pronto",
+      "Bíblia CA-083 • Visita"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Na primeira compra • A sua mesa passa pela porta?",
+    "formato": "Estático",
+    "roteiro": "Na primeira compra • A sua mesa passa pela porta?\nLeve as medidas dos móveis e confira as passagens.",
+    "paginas": [],
+    "legenda": "Visita ao imóvel • Peça uma explicação por escrito sobre cada etapa antes de assinar. Leve as medidas dos móveis e confira as passagens. Leve a dúvida mais importante à próxima visita.",
+    "briefing": {
+      "publico": "Primeiro imóvel",
+      "tema": "Visita ao imóvel"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-035 • Imóvel na planta",
+      "Bíblia CA-036 • Imóvel pronto",
+      "Bíblia CA-083 • Visita"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Na primeira compra • A sua mesa passa pela porta?",
+    "formato": "Story",
+    "roteiro": "Na primeira compra • A sua mesa passa pela porta?\nLeve as medidas dos móveis e confira as passagens.\nEnquete • Já conferiu ou ainda precisa verificar?\nLeve a dúvida mais importante à próxima visita.",
+    "paginas": [
+      {
+        "titulo": "Na primeira compra • A sua mesa passa pela porta?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Leve as medidas dos móveis e confira as passagens."
+      },
+      {
+        "titulo": "",
+        "texto": "Enquete • Já conferiu ou ainda precisa verificar?"
+      },
+      {
+        "titulo": "",
+        "texto": "Leve a dúvida mais importante à próxima visita."
+      }
+    ],
+    "legenda": "Visita ao imóvel • Peça uma explicação por escrito sobre cada etapa antes de assinar. Leve as medidas dos móveis e confira as passagens. Leve a dúvida mais importante à próxima visita.",
+    "briefing": {
+      "publico": "Primeiro imóvel",
+      "tema": "Visita ao imóvel"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-035 • Imóvel na planta",
+      "Bíblia CA-036 • Imóvel pronto",
+      "Bíblia CA-083 • Visita"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Entre dois endereços • O que vem junto com a primeira conta?",
+    "formato": "Reel",
+    "roteiro": "Entre dois endereços • O que vem junto com a primeira conta?\nCompare o tempo de porta a porta num dia útil.\nSepare os custos da mudança das despesas que voltam todo mês.\nPeça uma estimativa do condomínio e verifique o que está incluído.\nQual trajeto vale testar primeiro?",
+    "paginas": [],
+    "legenda": "Custos após a compra • Compare o tempo de porta a porta num dia útil. Peça uma estimativa do condomínio e verifique o que está incluído. Qual trajeto vale testar primeiro?",
+    "briefing": {
+      "publico": "Localização",
+      "tema": "Custos após a compra"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-085 • Primeira compra",
+      "Bíblia ES-085 • Primeira compra",
+      "Bíblia RE-085 • Primeira compra"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Entre dois endereços • O que vem junto com a primeira conta?",
+    "formato": "Carrossel",
+    "roteiro": "Entre dois endereços • O que vem junto com a primeira conta?\nSepare os custos da mudança das despesas que voltam todo mês.\nCompare o tempo de porta a porta num dia útil.\nPeça uma estimativa do condomínio e verifique o que está incluído.\nQual trajeto vale testar primeiro?",
+    "paginas": [
+      {
+        "titulo": "Entre dois endereços • O que vem junto com a primeira conta?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Separe os custos da mudança das despesas que voltam todo mês."
+      },
+      {
+        "titulo": "",
+        "texto": "Compare o tempo de porta a porta num dia útil."
+      },
+      {
+        "titulo": "",
+        "texto": "Peça uma estimativa do condomínio e verifique o que está incluído."
+      },
+      {
+        "titulo": "",
+        "texto": "Qual trajeto vale testar primeiro?"
+      }
+    ],
+    "legenda": "Custos após a compra • Compare o tempo de porta a porta num dia útil. Peça uma estimativa do condomínio e verifique o que está incluído. Qual trajeto vale testar primeiro?",
+    "briefing": {
+      "publico": "Localização",
+      "tema": "Custos após a compra"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-085 • Primeira compra",
+      "Bíblia ES-085 • Primeira compra",
+      "Bíblia RE-085 • Primeira compra"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Entre dois endereços • O que vem junto com a primeira conta?",
+    "formato": "Estático",
+    "roteiro": "Entre dois endereços • O que vem junto com a primeira conta?\nPeça uma estimativa do condomínio e verifique o que está incluído.",
+    "paginas": [],
+    "legenda": "Custos após a compra • Compare o tempo de porta a porta num dia útil. Peça uma estimativa do condomínio e verifique o que está incluído. Qual trajeto vale testar primeiro?",
+    "briefing": {
+      "publico": "Localização",
+      "tema": "Custos após a compra"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-085 • Primeira compra",
+      "Bíblia ES-085 • Primeira compra",
+      "Bíblia RE-085 • Primeira compra"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Entre dois endereços • O que vem junto com a primeira conta?",
+    "formato": "Story",
+    "roteiro": "Entre dois endereços • O que vem junto com a primeira conta?\nPeça uma estimativa do condomínio e verifique o que está incluído.\nEnquete • Já conferiu ou ainda precisa verificar?\nQual trajeto vale testar primeiro?",
+    "paginas": [
+      {
+        "titulo": "Entre dois endereços • O que vem junto com a primeira conta?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Peça uma estimativa do condomínio e verifique o que está incluído."
+      },
+      {
+        "titulo": "",
+        "texto": "Enquete • Já conferiu ou ainda precisa verificar?"
+      },
+      {
+        "titulo": "",
+        "texto": "Qual trajeto vale testar primeiro?"
+      }
+    ],
+    "legenda": "Custos após a compra • Compare o tempo de porta a porta num dia útil. Peça uma estimativa do condomínio e verifique o que está incluído. Qual trajeto vale testar primeiro?",
+    "briefing": {
+      "publico": "Localização",
+      "tema": "Custos após a compra"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-085 • Primeira compra",
+      "Bíblia ES-085 • Primeira compra",
+      "Bíblia RE-085 • Primeira compra"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Com os papéis em mãos • A proposta tem a mesma condição da simulação?",
+    "formato": "Reel",
+    "roteiro": "Com os papéis em mãos • A proposta tem a mesma condição da simulação?\nConfira datas de emissão e divergências de cadastro.\nA simulação é uma referência. A decisão depende da análise do banco.\nCompare prazo, seguros e custo efetivo total.\nMarque o que falta atualizar.",
+    "paginas": [],
+    "legenda": "Simulação e crédito • Confira datas de emissão e divergências de cadastro. Compare prazo, seguros e custo efetivo total. Marque o que falta atualizar.",
+    "briefing": {
+      "publico": "Documentação",
+      "tema": "Simulação e crédito"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-024 • Simulação",
+      "Bíblia ES-024 • Simulação",
+      "Bíblia RE-024 • Simulação"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Com os papéis em mãos • A proposta tem a mesma condição da simulação?",
+    "formato": "Carrossel",
+    "roteiro": "Com os papéis em mãos • A proposta tem a mesma condição da simulação?\nA simulação é uma referência. A decisão depende da análise do banco.\nConfira datas de emissão e divergências de cadastro.\nCompare prazo, seguros e custo efetivo total.\nMarque o que falta atualizar.",
+    "paginas": [
+      {
+        "titulo": "Com os papéis em mãos • A proposta tem a mesma condição da simulação?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "A simulação é uma referência. A decisão depende da análise do banco."
+      },
+      {
+        "titulo": "",
+        "texto": "Confira datas de emissão e divergências de cadastro."
+      },
+      {
+        "titulo": "",
+        "texto": "Compare prazo, seguros e custo efetivo total."
+      },
+      {
+        "titulo": "",
+        "texto": "Marque o que falta atualizar."
+      }
+    ],
+    "legenda": "Simulação e crédito • Confira datas de emissão e divergências de cadastro. Compare prazo, seguros e custo efetivo total. Marque o que falta atualizar.",
+    "briefing": {
+      "publico": "Documentação",
+      "tema": "Simulação e crédito"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-024 • Simulação",
+      "Bíblia ES-024 • Simulação",
+      "Bíblia RE-024 • Simulação"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Com os papéis em mãos • A proposta tem a mesma condição da simulação?",
+    "formato": "Estático",
+    "roteiro": "Com os papéis em mãos • A proposta tem a mesma condição da simulação?\nCompare prazo, seguros e custo efetivo total.",
+    "paginas": [],
+    "legenda": "Simulação e crédito • Confira datas de emissão e divergências de cadastro. Compare prazo, seguros e custo efetivo total. Marque o que falta atualizar.",
+    "briefing": {
+      "publico": "Documentação",
+      "tema": "Simulação e crédito"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-024 • Simulação",
+      "Bíblia ES-024 • Simulação",
+      "Bíblia RE-024 • Simulação"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  },
+  {
+    "titulo": "Com os papéis em mãos • A proposta tem a mesma condição da simulação?",
+    "formato": "Story",
+    "roteiro": "Com os papéis em mãos • A proposta tem a mesma condição da simulação?\nCompare prazo, seguros e custo efetivo total.\nEnquete • Já conferiu ou ainda precisa verificar?\nMarque o que falta atualizar.",
+    "paginas": [
+      {
+        "titulo": "Com os papéis em mãos • A proposta tem a mesma condição da simulação?",
+        "texto": ""
+      },
+      {
+        "titulo": "",
+        "texto": "Compare prazo, seguros e custo efetivo total."
+      },
+      {
+        "titulo": "",
+        "texto": "Enquete • Já conferiu ou ainda precisa verificar?"
+      },
+      {
+        "titulo": "",
+        "texto": "Marque o que falta atualizar."
+      }
+    ],
+    "legenda": "Simulação e crédito • Confira datas de emissão e divergências de cadastro. Compare prazo, seguros e custo efetivo total. Marque o que falta atualizar.",
+    "briefing": {
+      "publico": "Documentação",
+      "tema": "Simulação e crédito"
+    },
+    "estilo": "pergunta",
+    "referencias": [
+      "Bíblia CA-024 • Simulação",
+      "Bíblia ES-024 • Simulação",
+      "Bíblia RE-024 • Simulação"
+    ],
+    "direcao": "Motor local por regras. Revisar fontes, direitos e vigência antes de aprovar.",
+    "motor": "local-v1"
+  }
+]

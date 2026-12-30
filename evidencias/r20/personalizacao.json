@@ -1,0 +1,38 @@
+{
+  "Aluguel": {
+    "roteiros": 60,
+    "titulos": 60,
+    "aberturas_antigas": 0,
+    "bloqueadas": 0
+  },
+  "Autônomo": {
+    "roteiros": 60,
+    "titulos": 60,
+    "aberturas_antigas": 0,
+    "bloqueadas": 0
+  },
+  "Renda variável": {
+    "roteiros": 60,
+    "titulos": 60,
+    "aberturas_antigas": 0,
+    "bloqueadas": 0
+  },
+  "Primeiro imóvel": {
+    "roteiros": 60,
+    "titulos": 60,
+    "aberturas_antigas": 0,
+    "bloqueadas": 0
+  },
+  "Localização": {
+    "roteiros": 60,
+    "titulos": 60,
+    "aberturas_antigas": 0,
+    "bloqueadas": 0
+  },
+  "Documentação": {
+    "roteiros": 60,
+    "titulos": 60,
+    "aberturas_antigas": 0,
+    "bloqueadas": 0
+  }
+}

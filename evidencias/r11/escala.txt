@@ -1,0 +1,11 @@
+{"banco": "sqlite-dev", "projetos": 10, "criacao_media_ms": 12.1, "leituras": 30, "mediana_ms": 0.21, "p95_ms": 1.44, "bytes": 1864}
+{"banco": "sqlite-dev", "projetos": 100, "criacao_media_ms": 4.22, "leituras": 30, "mediana_ms": 0.22, "p95_ms": 2.15, "bytes": 4650}
+{"banco": "sqlite-dev", "projetos": 500, "criacao_media_ms": 4.61, "leituras": 30, "mediana_ms": 0.22, "p95_ms": 0.88, "bytes": 4675}
+{"banco": "sqlite-dev", "projetos": 1000, "criacao_media_ms": 3.52, "leituras": 30, "mediana_ms": 0.29, "p95_ms": 1.68, "bytes": 4676}
+PostgreSQL, quatro edições de v1, uma v2 e três 409
+{"banco": "postgres", "projetos": 10, "criacao_media_ms": 10.97, "leituras": 30, "mediana_ms": 8.11, "p95_ms": 13.74, "bytes": 1864}
+{"banco": "postgres", "projetos": 100, "criacao_media_ms": 15.93, "leituras": 30, "mediana_ms": 9.65, "p95_ms": 22.41, "bytes": 4650}
+{"banco": "postgres", "projetos": 500, "criacao_media_ms": 12.8, "leituras": 30, "mediana_ms": 13.48, "p95_ms": 42.33, "bytes": 4675}
+{"banco": "postgres", "projetos": 1000, "criacao_media_ms": 10.75, "leituras": 30, "mediana_ms": 8.4, "p95_ms": 11.77, "bytes": 4676}
+PostgreSQL → SQLite, cópia de 1001 projetos e histórico, checksum OK
+Parada detectada e recuperação após reinício com quatro projetos OK

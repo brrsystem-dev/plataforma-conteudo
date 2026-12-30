@@ -3,6 +3,7 @@ services:
     name: plataforma-conteudo-andre
     env: python
     plan: free
+    autoDeploy: false
     buildCommand: pip install -r requirements.txt
     startCommand: python app.py
     healthCheckPath: /healthz
@@ -21,6 +22,8 @@ services:
         sync: false
       - key: GOOGLE_REDIRECT_URI
         value: https://plataforma.andrefernandescorretor.com.br/auth/google/callback
+      - key: EMAIL_ANDRE
+        sync: false
       - key: EMAILS_AUTORIZADOS
         sync: false
       # DATABASE_URL Postgres é obrigatória em produção. Sem ela, healthz 503 e escrita/exportação bloqueadas; sem fallback SQLite.

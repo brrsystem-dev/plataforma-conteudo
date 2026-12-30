@@ -1,0 +1,22 @@
+ af_editorial.py                    |  292 +++++++++
+ app.py                             |  201 +++++-
+ docs/RODADA-8.md                   |  107 +++
+ evidencias/capas-af8.pdf           |  Bin 0 -> 3018422 bytes
+ evidencias/matriz-af8.pdf          |  Bin 0 -> 630577 bytes
+ evidencias/mobile-af8.pdf          |  Bin 0 -> 412973 bytes
+ evidencias/qa-af8.json             | 1266 ++++++++++++++++++++++++++++++++++++
+ fonts/LICENCA                      |  130 ++++
+ fonts/LiberationSans-Bold.ttf      |  Bin 0 -> 414568 bytes
+ fonts/LiberationSans-Regular.ttf   |  Bin 0 -> 410820 bytes
+ fonts/LiberationSerif-Bold.ttf     |  Bin 0 -> 370196 bytes
+ static/af.js                       |  155 +++++
+ static/app.js                      |   13 +-
+ static/index.html                  |    3 +
+ static/style.css                   |   16 +
+ tests/fixtures/af8-sinteticas.json |   38 ++
+ tests/test_deploy.py               |  154 +++++
+ tests/test_visual_af8.py           |  158 +++++
+ tools/auditoria_rodada7.py         |    2 +
+ tools/auditoria_rodada8.py         |  107 +++
+ tools/calibrar_af8.py              |   80 +++
+ 21 files changed, 2685 insertions(+), 37 deletions(-)

@@ -4,12 +4,14 @@ import shutil
 import tempfile
 from io import BytesIO
 from pathlib import Path
+from unittest.mock import patch
 
 from PIL import Image
 from playwright.sync_api import sync_playwright
 from auditoria_rodada3 import app, iniciar, parar
 
 
+@patch.object(app, "EMAIL_ANDRE", "teste@example.invalid")
 def verificar(browser, url):
     tel = browser.new_page(viewport={"width": 390, "height": 850}, is_mobile=True, has_touch=True)
     tel.set_default_timeout(8000)

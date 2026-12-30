@@ -1,0 +1,25 @@
+{
+  "versao": "156.0.8078.79",
+  "validacao": "Cópia WEBM decodificada • 1080 × 1920 • duração sem índice. Confira som e sincronização.",
+  "pico": "Pico original: 7.9%",
+  "fala": "Transcrição local pt-BR indisponível ou sem resultado. Use SRT/VTT ou digite as legendas.",
+  "formatos": [
+    "webm · vp8,opus",
+    "webm · vp9,opus",
+    "mp4 · vp9,opus"
+  ],
+  "prova": {
+    "video": {
+      "codec": "vp9",
+      "inicio": 0.0,
+      "fim": 3.337,
+      "pacotes": 30
+    },
+    "audio": {
+      "codec": "opus",
+      "inicio": 0.037,
+      "fim": 3.442,
+      "pacotes": 58
+    }
+  }
+}

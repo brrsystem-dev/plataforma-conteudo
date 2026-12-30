@@ -1,0 +1,11 @@
+76c1c48 porta durante espera: False
+76c1c48 porta liberada após 2025 ms
+Candidata porta durante espera: True
+Porta aberta em 215 ms com PostgreSQL desligado
+/livez 200 10 ms
+/healthz 503 148 ms indisponivel
+/healthz 200 118 ms postgres
+schema 4
+/readyz 200 22 ms postgres
+schema 4
+Mesmo processo, sem reinício da aplicação

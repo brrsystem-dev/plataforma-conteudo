@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Plataforma de Conteúdo — André Fernandes</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/editor.css">
 </head>
 <body>
 <div id="carregando" class="carregando" role="status" aria-live="polite">
@@ -40,6 +41,8 @@
     <nav id="nav" aria-label="Navegação principal">
       <button data-aba="hoje" class="ativa"><span>Hoje</span></button>
       <button data-aba="estrategia"><span>Estratégia</span></button>
+      <button data-aba="editor"><span>Estúdio gráfico</span></button>
+      <button data-aba="af"><span>AF Editorial</span></button>
       <button data-aba="criar"><span>Criar</span></button>
       <button data-aba="calendario"><span>Calendário</span></button>
       <button data-aba="biblioteca"><span>Biblioteca</span></button>
@@ -67,6 +70,8 @@
       <section data-painel="imagens" class="hidden"></section><section data-painel="conversas" class="hidden"></section>
       <section data-painel="agencia" class="hidden"></section><section data-painel="resultados" class="hidden"></section>
       <section data-painel="local" class="hidden"></section>
+      <section data-painel="editor" class="hidden" aria-label="Estúdio gráfico"></section>
+      <section data-painel="af" class="hidden"></section>
       <section data-painel="estrategia" class="hidden"></section>
       <section data-painel="oficina" class="hidden"></section>
       <section data-painel="marca" class="hidden"></section><section data-painel="compliance" class="hidden"></section>
@@ -75,7 +80,9 @@
 </div>
 <script src="/projeto.js"></script>
 <script src="/estrategia.js"></script>
+<script src="/af.js"></script>
 <script src="/app.js"></script>
 <script src="/local.js"></script>
+<script src="/editor.js"></script>
 </body>
 </html>

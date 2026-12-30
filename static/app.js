@@ -4,7 +4,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g,
   c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const titulos = { estrategia: "Estratégia", local: "Vídeo e perfil", oficina: "Oficina", hoje: "Hoje", criar: "Criar", calendario: "Calendário",
+const titulos = { editor: "Estúdio gráfico", af: "AF Editorial", estrategia: "Estratégia", local: "Vídeo e perfil", oficina: "Oficina", hoje: "Hoje", criar: "Criar", calendario: "Calendário",
   biblioteca: "Biblioteca", imagens: "Imagens", conversas: "Conversas",
   agencia: "Agência 360", resultados: "Resultados", marca: "Marca",
   compliance: "Compliance" };
@@ -15,7 +15,7 @@ function mostrarErro(msg) {
   e.classList.toggle("hidden", !msg);
 }
 async function api(path, body) {
-  const r = await fetch(path, { method: "POST",
+  const r = await fetch(path, { method: body === undefined ? "GET" : "POST",
     headers: { "Content-Type": "application/json", "X-CSRF": D?.csrf || "" },
     body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
@@ -58,7 +58,7 @@ function protegerFormulario(form, chave, rotulo, fn) {
 
 async function carregar() {
   try {
-    const r = await fetch("/api/state");
+    const r = await fetch("/api/v1/dashboard");
     $("#carregando").classList.add("hidden");
     if (r.status === 401) { $("#login").classList.remove("hidden"); return; }
     if (!r.ok) throw new Error("Não foi possível carregar a plataforma.");
@@ -66,8 +66,9 @@ async function carregar() {
     $("#login").classList.add("hidden");
     $("#app").classList.remove("hidden");
     $("#usuario").textContent = D.usuario || "";
-    $("#persistencia").textContent = D.infraestrutura_pendente
-      ? "Infraestrutura pendente" : "Postgres conectado";
+    const banco = D.persistencia === "postgres" ? "Postgres conectado"
+      : D.persistencia === "sqlite-dev" ? "SQLite local" : "Banco não identificado";
+    $("#persistencia").textContent = D.infraestrutura_pendente ? "Infraestrutura pendente" : banco;
     const aviso = $("#infra-aviso");
     aviso.textContent = D.aviso_infraestrutura || "";
     aviso.classList.toggle("hidden", !D.aviso_infraestrutura);
@@ -95,11 +96,22 @@ $("#recolher").addEventListener("click", () => {
   $("#recolher").setAttribute("aria-expanded", String(!recolhido));
   $("#recolher").setAttribute("aria-label", recolhido ? "Expandir menu" : "Recolher menu");
 });
+let bibliaEmCurso;
 function abrirAba(aba) {
+  if (aba === "biblioteca" && D && !D.base.biblia.length && !bibliaEmCurso) {
+    bibliaEmCurso = api("/api/v1/knowledge").then(({items}) => {
+      D.base.biblia = items;
+      renderBiblioteca();
+    }).catch(e => mostrarErro(e.message)).finally(() => { bibliaEmCurso = null; });
+  }
   abaAtual = aba;
   $$("#nav button").forEach(x => x.classList.toggle("ativa", x.dataset.aba === aba));
   $$("[data-painel]").forEach(p => p.classList.toggle("hidden", p.dataset.painel !== aba));
   $("#titulo-area").textContent = titulos[aba] || aba;
+  for (const b of $$("#nav button")) {
+    if (b.dataset.aba === aba) b.setAttribute("aria-current","page");
+    else b.removeAttribute("aria-current");
+  }
   const ativa = $("#nav button.ativa");
   if (ativa) ativa.scrollIntoView({ block: "nearest", inline: "nearest" });
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -157,6 +169,8 @@ function acoesPeca(p) {
     ${p.status === "aprovada" ? `<button data-status="rascunho" data-id="${esc(p.id)}">Voltar a rascunho</button>` : ""}
     <button data-exportar="${esc(p.id)}" ${aprovada(p) ? "" : "disabled"}
       title="Exportar só peça aprovada pelo Andre">Exportar</button>
+    ${p.paginas?.length > 1 ? `<button data-exportar="${esc(p.id)}" data-lote-png
+      ${aprovada(p) ? "" : "disabled"}>Baixar PNGs e legenda (.zip)</button>` : ""}
   </div><p class="regra">Exportar só peça aprovada pelo Andre. Rascunho fica bloqueado.</p>`;
 }
 function cardPeca(p) {
@@ -263,6 +277,9 @@ function renderHoje() {
       <p>Estúdio criativo, calendário, conversas e prova comercial em uma mesa só.
       Sem número inventado, sem publicação sem sua aprovação.</p>
       <div class="acoes"><button class="primario" data-ir="criar">Criar peça</button>
+      <button data-ir="editor">Estúdio gráfico</button>
+      <button data-ir="estrategia">Planejar campanha</button>
+      <button data-ir="local">Editar vídeo</button>
       <button data-ir="conversas">Conversas</button>
       <button data-criar-teste>Peça de teste de persistência</button></div>
     </section>
@@ -401,8 +418,13 @@ function renderCalendario() {
     $$(".form-cal").forEach(form => protegerFormulario(form,
       `form-cal-${form.dataset.cal}`, "Salvando planejamento…", async e => {
       try {
-        const j = await api("/api/calendario/atualizar",
-          { id: form.dataset.cal, ...Object.fromEntries(new FormData(form)) });
+        const dados = Object.fromEntries(new FormData(form));
+        // Estados derivados são somente leitura, inclusive ao reprogramar.
+        if (["aprovado","exportado","publicado"].includes(dados.status_calendario) &&
+            dados.status_calendario === itens.find(x => x.id === form.dataset.cal)?.status_calendario) {
+          delete dados.status_calendario;
+        }
+        const j = await api("/api/calendario/atualizar", { id: form.dataset.cal, ...dados });
         D.estado = j.estado; await recarregarEstado(); abrirAba("calendario");
       } catch (err) { mostrarErro(err.message); }
     }));
@@ -660,7 +682,7 @@ function renderImagens() {
         `${arquivos.length - feitos - comErro} pendente(s).`;
     };
     try {
-      const resposta = await fetch("/api/state", { cache: "no-store" });
+      const resposta = await fetch("/api/v1/dashboard", { cache: "no-store" });
       if (!resposta.ok) throw new Error("Não foi possível conferir a galeria.");
       const atual = await resposta.json();
       if (atual.infraestrutura_pendente) throw new Error("Banco indisponível.");
@@ -730,21 +752,21 @@ function cardConversa(c) {
       '<span class="status">teste fictício · fora dos indicadores</span>' : ""}</h3>
     <div class="meta"><span class="status">${esc(rotuloEtapa(c.etapa))}</span> ·
     palavra ${esc(c.palavra_chave || "não informada")} ·
-    origem ${o.atribuicao === "comprovada" ?
-      `comprovada: ${esc(o.publicacao_titulo || o.publicacao_id)}` :
-      "desconhecida, sem atribuição"} · canal ${esc(o.canal || "não informado")} ·
+    origem ${esc(o.atribuicao)} ${esc(o.publicacao_titulo || "")}
+    ${o.versao ? "v" + esc(o.versao) : ""} · ${esc(o.campanha || "sem campanha")} · canal ${esc(o.canal || "não informado")} ·
     modo ${esc(c.modo)}</div>
     <p><strong>Qualificação ${c.qualificado ? "completa" : "incompleta"}:</strong>
     renda ${esc(q.renda_faixa || "não informada")} · FGTS ${esc(q.fgts)} ·
     região ${esc(q.regiao || "não informada")} · prazo ${esc(q.prazo || "não informado")} ·
     documentos ${esc(q.documentos_status)}</p>
+    <p>Interesse · ${esc(c.interesse || "—")}<br>Observações · ${esc(c.observacoes || "—")}</p>
     <p><strong>Próxima ação:</strong> ${esc(c.proxima_acao || "não definida")} ·
     retorno ${esc(c.proximo_retorno || "não marcado")}<br>
     Visita: ${esc(c.visita.data || "não agendada")}${c.visita.realizada ? " · realizada" : ""} ·
     Proposta: ${esc(c.proposta.status)}${c.perda.motivo ?
       `<br>Perda: ${esc(c.perda.motivo)}` : ""}${c.indicacao.recebida ?
       "<br>Indicação recebida." : ""}</p>
-    <form class="form-conv" data-conv="${esc(c.id)}"><div class="form-grade">
+    <form class="form-conv" data-revisao="${c.historico.length}" data-conv="${esc(c.id)}"><div class="form-grade">
       <label>Etapa<select name="etapa">${ETAPAS_CRM.map(e =>
         `<option value="${e}" ${e === c.etapa ? "selected" : ""}>${esc(rotuloEtapa(e))}</option>`).join("")}</select></label>
       <label>Próxima ação<input name="proxima_acao" maxlength="200"
@@ -766,6 +788,20 @@ function cardConversa(c) {
   </article>`;
 }
 
+// Uma intenção pendente por aba. Nunca gravar os campos do CRM no navegador.
+const CHAVE_CONVERSA = "crm-intencao-v1";
+const CRM_API = "/api/v1/crm/conversations";
+function integrarConversa(j) {
+  const lista = D.estado.conversas;
+  const i = lista.findIndex(c => c.id === j.conversa.id);
+  if (i < 0) lista.push(j.conversa);
+  else lista[i] = j.conversa;
+  D.resultados = j.resultados;
+  renderHoje();
+  renderResultados();
+  renderConversas();
+  abrirAba("conversas");
+}
 function renderConversas() {
   const pecas = D.estado.pecas.filter(p => !p.teste);
   $("[data-painel=conversas]").innerHTML = `
@@ -784,6 +820,15 @@ function renderConversas() {
       <option value="">Desconhecida, sem atribuição</option>
       ${pecas.map(p => `<option value="${esc(p.id)}">${esc(p.titulo)}</option>`).join("")}
       </select></label>
+    <label>Atribuição<select name="atribuicao">
+      <option value="declarada">Declarada pelo cliente</option>
+      <option value="provavel">Provável, sem comprovação</option>
+      <option value="comprovada">Comprovada com referência</option>
+      <option value="desconhecida">Desconhecida</option></select></label>
+    <label>Referência da prova<input name="evidencia" maxlength="100" placeholder="Sem dados pessoais"></label>
+    <label>Campanha<input name="campanha" maxlength="100"></label>
+    <label>Interesse<input name="interesse" maxlength="100"></label>
+    <label>Observações mínimas<input name="observacoes" maxlength="300"></label>
     <label>Canal<input name="canal" maxlength="40" placeholder="Instagram, WhatsApp, indicação"></label>
     <label>Modo do conteúdo<select name="modo"><option value="desconhecido">Desconhecido</option>
       <option value="presencial">Presencial</option><option value="faceless">Faceless</option></select></label>
@@ -799,13 +844,19 @@ function renderConversas() {
       `<option value="${e}">${esc(rotuloEtapa(e))}</option>`).join("")}</select></label>
     <label>Próxima ação<input name="proxima_acao" maxlength="200"></label>
     <label>Próximo retorno<input name="proximo_retorno" type="date"></label>
-  </div><div class="acoes"><button class="primario" type="submit">Registrar conversa</button></div></form>
+  </div><div class="acoes"><button class="primario" type="submit">Registrar conversa</button></div>
+  <div id="conv-pendente" hidden>
+    <p role="status">Há um envio sem confirmação nesta aba. Reenvie os mesmos dados
+    para recuperar o registro ou confira a lista antes de iniciar outra interação.</p>
+    <button type="button" id="conv-nova">Iniciar outra interação</button>
+  </div></form>
   <div class="filtros">
     <input id="c-q" type="search" placeholder="Buscar nome, palavra, região" aria-label="Buscar conversa">
     <select id="c-etapa" aria-label="Filtrar por etapa"><option value="">Todas as etapas</option>
       ${ETAPAS_CRM.map(e => `<option value="${e}">${esc(rotuloEtapa(e))}</option>`).join("")}</select>
     <select id="c-origem" aria-label="Filtrar por origem"><option value="">Toda origem</option>
       <option value="comprovada">Atribuição comprovada</option>
+      <option value="declarada">Declarada</option><option value="provavel">Provável</option>
       <option value="desconhecida">Origem desconhecida</option></select>
     <select id="c-teste" aria-label="Filtrar testes"><option value="0" selected>Sem testes (vista principal)</option>
       <option value="1">Mostrar testes marcados</option></select>
@@ -826,18 +877,35 @@ function renderConversas() {
       `form-conv-${form.dataset.conv}`, "Atualizando conversa…", async e => {
       try {
         const f = Object.fromEntries(new FormData(form));
-        const j = await api("/api/conversas/atualizar", {
+        const j = await api(CRM_API + "/atualizar", {
+          revisao: Number(form.dataset.revisao),
           id: form.dataset.conv, etapa: f.etapa, proxima_acao: f.proxima_acao,
           proximo_retorno: f.proximo_retorno, motivo_perda: f.motivo_perda,
           visita: { data: f.visita_data, realizada: f.visita_realizada === "sim" },
           proposta: { status: f.proposta_status } });
-        D.estado = j.estado; await recarregarEstado(); abrirAba("conversas");
+        integrarConversa(j);
       } catch (err) { mostrarErro(err.message); }
     }));
   };
   ["c-q", "c-etapa", "c-origem", "c-teste"].forEach(id =>
     $("#" + id).addEventListener("input", desenha));
   desenha();
+  const aviso = $("#conv-pendente");
+  try {
+    aviso.hidden = !sessionStorage.getItem(CHAVE_CONVERSA);
+  } catch {
+    // A indisponibilidade do armazenamento não deve impedir a leitura do CRM.
+  }
+  $("#conv-nova").onclick = () => {
+    if (emAndamento.has("form-conversa")) return;
+    try {
+      sessionStorage.removeItem(CHAVE_CONVERSA);
+    } catch {
+      return mostrarErro("Libere o armazenamento desta aba para iniciar outra interação.");
+    }
+    aviso.hidden = true;
+    mostrarErro("");
+  };
   protegerFormulario($("#form-conversa"), "form-conversa",
     "Registrando conversa…", async e => {
     try {
@@ -846,11 +914,27 @@ function renderConversas() {
       f.origem = { publicacao_id: f.publicacao_id || "",
         publicacao_titulo: peca ? peca.titulo : "",
         palavra_chave: f.palavra_chave, canal: f.canal,
-        atribuicao: f.publicacao_id ? "comprovada" : "desconhecida" };
+        versao: peca?.versao || null, evidencia: f.evidencia, campanha: f.campanha,
+        atribuicao: f.publicacao_id ? f.atribuicao : "desconhecida" };
       if (peca && f.modo === "desconhecido" && peca.modo) f.modo = peca.modo;
-      const j = await api("/api/conversas", f);
-      D.estado = j.estado; await recarregarEstado(); abrirAba("conversas");
-    } catch (err) { mostrarErro(err.message); }
+      try {
+        f.chave_idempotencia = sessionStorage.getItem(CHAVE_CONVERSA) || crypto.randomUUID();
+        sessionStorage.setItem(CHAVE_CONVERSA, f.chave_idempotencia);
+      } catch {
+        return mostrarErro("Envio não iniciado. Use uma conexão segura e libere o armazenamento desta aba.");
+      }
+      const j = await api(CRM_API, f);
+      if (!j.ok || !j.resultados || j.conversa?.chave_idempotencia !== f.chave_idempotencia)
+        throw new Error("O servidor não confirmou esta operação.");
+      integrarConversa(j);
+      sessionStorage.removeItem(CHAVE_CONVERSA);
+      $("#conv-pendente").hidden = true;
+      mostrarErro("");
+      abrirAba("conversas");
+    } catch (err) {
+      aviso.hidden = false;
+      mostrarErro(err.message);
+    }
   });
 }
 
@@ -897,6 +981,10 @@ function renderResultados() {
     <div class="kpi"><strong>${traco((r.atribuicao || {}).comprovada)}</strong>
       <span>Atribuição comprovada · ${traco((r.atribuicao || {}).desconhecida)} desconhecida, sem atribuição</span></div>
   </div>
+  <p>Período de cadastro · ${esc(r.periodo?.inicio || "—")} a ${esc(r.periodo?.fim || "—")}
+    · ${esc(r.periodo?.sem_data ?? 0)} sem data · Base das taxas · ${traco(r.conversas)} conversas.</p>
+  <p>Declaradas · ${traco(r.atribuicao?.declarada)} · Prováveis · ${traco(r.atribuicao?.provavel)}.
+    Somente origens comprovadas recebem crédito.</p>
   <p class="regra">Taxas só aparecem com amostra mínima de ${esc(r.amostra_minima ?? 10)}
   conversas reais. Abaixo disso, traço e nenhuma conclusão.</p>
   <div class="secao-cabeca"><div><h2>Funil por etapa</h2></div></div>
@@ -909,7 +997,7 @@ function renderResultados() {
   <div class="grade-2">
     <article class="card"><h3>Atribuição por publicação</h3>
       ${((r.atribuicao || {}).por_publicacao || []).map(x =>
-        `<p><strong>${esc(x.publicacao_titulo || x.publicacao_id)}</strong> ·
+        `<p><strong>${esc(x.publicacao_titulo || x.publicacao_id)} ${x.versao ? "v" + esc(x.versao) : ""}</strong> ·
         palavra ${esc(x.palavra_chave || "—")} · ${esc(x.conversas)} conversa(s) ·
         ${esc(x.qualificadas)} qualificada(s)</p>`).join("") ||
         "<p>Nenhuma atribuição comprovada ainda. Origem desconhecida não recebe crédito.</p>"}
@@ -1002,14 +1090,14 @@ function renderCompliance() {
   </section>`;
 }
 async function recarregarEstado() {
-  const r = await fetch("/api/state");
-  if (r.ok) { const j = await r.json(); D = { ...D, ...j }; }
+  const r = await fetch("/api/v1/dashboard");
+  if (r.ok) { const j = await r.json(); D = { ...D, ...j, base: {...j.base, biblia: D.base.biblia} }; }
   renderTudo();
 }
 function renderTudo() {
   renderHoje(); renderCriar(); renderCalendario(); renderBiblioteca();
   renderImagens(); renderConversas(); renderAgencia(); renderResultados();
-  renderMarca(); renderOficina(); renderEstrategia(); renderCompliance(); abrirAba(abaAtual);
+  renderMarca(); renderOficina(); renderEstrategia(); renderAF(); renderCompliance(); abrirAba(abaAtual);
 }
 
 document.addEventListener("click", async e => {
@@ -1058,36 +1146,38 @@ async function tratarClique(e) {
       D.estado = j.estado; renderTudo(); abrirAba("compliance"); return;
     }
     if (e.target.closest("[data-conversa-teste]")) {
-      const j = await api("/api/conversas/teste", { nome: "Fluxo CRM",
+      const j = await api(CRM_API + "/teste", { nome: "Fluxo CRM",
         chave_idempotencia: "crm-teste-fluxo-v1",
         palavra_chave: "TESTE", canal: "teste isolado", etapa: "recepcao",
         proxima_acao: "Conferir o fluxo e apagar da leitura comercial" });
-      D.estado = j.estado; await recarregarEstado(); abrirAba("conversas"); return;
+      integrarConversa(j); return;
     }
     const detalhe = e.target.closest("[data-detalhe]");
     if (detalhe) {
       detalheId = detalhe.dataset.detalhe; renderTudo(); abrirAba("criar"); return;
     }
+    const versaoAtual = id => D.estado.pecas.find(p => p.id === id)?.versao;
     const status = e.target.closest("[data-status]");
     if (status) {
       const j = await api("/api/pecas/status",
-        { id: status.dataset.id, status: status.dataset.status });
+        { id: status.dataset.id, versao_esperada: versaoAtual(status.dataset.id), status: status.dataset.status });
       D.estado = j.estado; renderTudo(); return;
     }
     const exportar = e.target.closest("[data-exportar]");
     if (exportar) {
-      const j = await api("/api/pecas/exportar", { id: exportar.dataset.exportar });
-      const blob = new Blob([JSON.stringify(j.pacote, null, 2)],
-        { type: "application/json" });
+      const j = await api("/api/pecas/exportar", { id: exportar.dataset.exportar, versao_esperada: versaoAtual(exportar.dataset.exportar) });
+      const lote = exportar.hasAttribute("data-lote-png");
+      const blob = lote ? await carrosselZip(j.pacote) :
+        new Blob([JSON.stringify(j.pacote, null, 2)], { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `pacote-${j.pacote.id}-v${j.pacote.versao}.json`; a.click();
+      a.download = `pacote-${j.pacote.id}-v${j.pacote.versao}.${lote ? "zip" : "json"}`; a.click();
       URL.revokeObjectURL(a.href); return;
     }
     const restaurar = e.target.closest("[data-restaurar]");
     if (restaurar) {
       const j = await api("/api/pecas/restaurar-versao",
-        { id: restaurar.dataset.restaurar, versao: Number(restaurar.dataset.versao) });
+        { id: restaurar.dataset.restaurar, versao_esperada: versaoAtual(restaurar.dataset.restaurar), versao: Number(restaurar.dataset.versao) });
       D.estado = j.estado; renderTudo(); abrirAba("criar"); return;
     }
     const usarCal = e.target.closest("[data-usar-cal]");
@@ -1237,7 +1327,7 @@ function renderOficina() {
       else campos.titulo = paginas[0].texto.trim().split("\n")[0].slice(0, 80);
       if (f.has("aplicar")) campos.arte = { ...p.arte, kit: lerKit() };
       try {
-        await api("/api/pecas/atualizar", { id: p.id, campos });
+        await api("/api/pecas/atualizar", { id: p.id, versao_esperada: p.versao, campos });
         await recarregarEstado();
       } catch (erro) { mostrarErro(erro.message); }
     });
@@ -1380,3 +1470,50 @@ function configurarTrecho(video) {
 }
 
 document.addEventListener("DOMContentLoaded", carregar);
+
+// ZIP sem recompressão. Os PNGs já são comprimidos pelo navegador.
+function zipSimples(arquivos) {
+  const local = [], central = [], encoder = new TextEncoder();
+  const u16 = n => [n & 255, (n >>> 8) & 255];
+  const u32 = n => [...u16(n), ...u16(n >>> 16)];
+  let deslocamento = 0;
+  for (const [nome, dados] of arquivos) {
+    let crc = -1;
+    for (const byte of dados) {
+      crc ^= byte;
+      for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+    const nomeBytes = encoder.encode(nome);
+    const campos = [...u16(20), ...u16(2048), ...u16(0), ...u16(0), ...u16(33),
+      ...u32(~crc), ...u32(dados.length), ...u32(dados.length), ...u16(nomeBytes.length), ...u16(0)];
+    const cab = Uint8Array.of(...u32(0x04034b50), ...campos, ...nomeBytes);
+    local.push(cab, dados);
+    central.push(Uint8Array.of(...u32(0x02014b50), ...u16(20), ...campos,
+      ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(deslocamento), ...nomeBytes));
+    deslocamento += cab.length + dados.length;
+  }
+  const fim = Uint8Array.of(...u32(0x06054b50), ...u32(0), ...u16(central.length),
+    ...u16(central.length), ...u32(central.reduce((n, c) => n + c.length, 0)), ...u32(deslocamento), ...u16(0));
+  return new Blob([...local, ...central, fim], {type: "application/zip"});
+}
+
+async function carrosselZip({arte_svg, paginas, legenda}) {
+  if (!legenda?.trim()) throw new Error("Preencha a legenda e aprove a nova versão.");
+  if (!paginas?.length || paginas.length !== arte_svg?.length) throw new Error("Lote incompleto.");
+  const arquivos = [], canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  for (const [i, svg] of arte_svg.entries()) {
+    const img = new Image();
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    await img.decode();
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    ctx.drawImage(img, 0, 0);
+    const png = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+    if (!png) throw new Error("Falha na página " + (i + 1));
+    arquivos.push([String(i + 1).padStart(Math.max(2, String(paginas.length).length), "0") + ".png",
+      new Uint8Array(await png.arrayBuffer())]);
+  }
+  arquivos.push(["legenda.txt", new TextEncoder().encode(legenda)]);
+  return zipSimples(arquivos);
+}

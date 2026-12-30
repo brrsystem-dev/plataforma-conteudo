@@ -1,0 +1,13 @@
+Perfil, estratégia, restaurar e recarregar OK
+360 px, quatro telas OK
+390 px, quatro telas OK
+430 px, quatro telas OK
+Cinco rascunhos e insights com e sem dados OK
+Texto citado com limite OK
+URL citado com limite OK
+URL citado com limite OK
+PDF citado com limite OK
+Prévia sem escrita, confirmação, aprovada preservada, URL simulada sem acesso externo OK
+360 Horizonte edição, recarga, aprovação e PNG idêntico à prévia OK
+390 Coluna edição, recarga, aprovação e PNG idêntico à prévia OK
+430 Alvorada edição, recarga, aprovação e PNG idêntico à prévia OK

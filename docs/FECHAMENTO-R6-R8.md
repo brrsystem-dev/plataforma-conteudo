@@ -1,0 +1,17 @@
+# Candidata única para o Render
+
+Base 5c76f2c do PR #9, incluindo trabalho posterior à R8. As pontas R6, R7 e R8 são ancestrais. A main observada é c7c386b. O SHA implantado continua desconhecido. Execução local sem credenciais, tráfego de produção ou publicação.
+
+## Critérios de aceite
+
+- [Partida](../evidencias/fechamento/subida.txt). Em Python 3.12, execute python tools/comparar_subida.py com o commit R6 disponível. A mesma primeira conexão retida por dois segundos bloqueia a porta antiga e deixa a nova aberta. O ajuste de ordem já estava na base. Com initdb e pg_ctl no PATH, python tools/prova_subida.py executa app.py em modo produção com parâmetros sintéticos e PostgreSQL descartável. HTTP 503 durante a falha impede falsa prontidão. O processo recupera sem reiniciar. A causa histórica do timeout e o tempo de build do Render exigem logs externos.
+- [Servidor](../tests/test_deploy.py). CalendarioTest usa sessão e CSRF em HTTP real. Aprovação global e publicação global dão 403, status derivado forjado dá 422. Na peça avulsa, outro usuário tentando se passar pelo titular e exportação anterior à aprovação dão 403. Titular aprova e exporta com 200. Troca da última página invalida exportação e agendamento com 403. Editar a data cria rascunho. No ambiente de desenvolvimento sem EMAIL_ANDRE, peças avulsas mantêm compatibilidade com a sessão local. Produção exige titular configurado para aprovar.
+- [Lote](../evidencias/fechamento/carrossel.zip). Execute python tools/prova_carrossel.py com Playwright e Chromium. Em Criar, após aprovação individual, use Baixar PNGs e legenda. O pacote de teste inclui 01.png a 06.png e legenda.txt. [Conferência](../evidencias/fechamento/carrossel.txt) dos bytes PNG por página contra a renderização do SVG pelo mesmo Chromium, CRC, ordem, resolução e legenda. O botão atende peças multipágina da área Criar. A aprovação de teste não aprova uso público.
+- Regressão com python -m unittest discover -s tests -v e node --test tests/*.test.js. [Python](../evidencias/fechamento/python.txt) teve 154 aprovações e uma skill externa ausente. [Node](../evidencias/fechamento/node.txt) teve 25 aprovações. As limitações de vídeo e homologação externa seguem em ENTREGA-R11-R20.md.
+
+## Procedimento após autorização explícita
+
+1. No serviço Render existente plataforma-conteudo-andre, verificar SHA ativo, branch, logs do timeout, plano e região. Desligar Auto-Deploy antes de qualquer envio. A declaração no YAML local não altera o painel existente. Conferir se há outras automações. Interromper se houver cobrança ou divergência da base.
+2. Confirmar Python 3.12, pip install -r requirements.txt, python app.py, porta PORT e /healthz. Conferir variáveis de render.yaml sem registrar valores, inclusive EMAIL_ANDRE na lista autorizada, callback HTTPS e PostgreSQL. Preservar segredo e banco existentes. Guardar backup privado e testar restauração em cópia isolada antes da migração v4.
+3. Enviar a candidata aprovada para revisão contra main. Revalidar árvore e testes se houver mudança. Após autorização de integração, integrar uma vez e selecionar Manual Deploy → Deploy a specific commit no Render com o SHA integrado. Não implantar PRs intermediários.
+4. Validar /livez, /readyz e /healthz com HTTP 200, PostgreSQL e schema 4, login Google, recarga, recusa do calendário e download de uma peça de teste. Se falhar, bloquear escritas, preservar dados novos e recuperar código e snapshot compatíveis conforme BANCO-E-MIGRACOES.md. Não apontar código antigo ao banco migrado.
