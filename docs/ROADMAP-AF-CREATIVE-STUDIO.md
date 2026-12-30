@@ -1,3 +1,5 @@
+> **R11–R20** · As rodadas 11 a 20 têm entrega parcial integrada no PR #9. [Relatório atual](ENTREGA-R11-R20.md). O registro abaixo é histórico.
+
 # Roadmap AF Creative Studio
 
 Plano de André, seção 42 do Prompt Mestre. Apenas a R10 foi autorizada nesta entrega. Cada nova rodada deve começar pela medição do estado anterior e preservar dados e contratos.

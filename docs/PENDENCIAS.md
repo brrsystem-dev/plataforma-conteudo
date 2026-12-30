@@ -1,3 +1,5 @@
+> **R11–R20** · Faltam renderização completa a 30 FPS, revisão humana e homologação externa. [Relatório atual](ENTREGA-R11-R20.md). O registro abaixo é histórico.
+
 # Pendências verificáveis
 
 1. Antes de integrar, revisar a cadeia #6 e #7 e comparar de novo com main. O mestre é idêntico. Não reaplicar edições divergentes sem revisão. Nenhum merge autorizado.

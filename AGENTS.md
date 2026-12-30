@@ -4,11 +4,11 @@ Ferramenta pessoal de André Fernandes para comunicação imobiliária em São P
 
 ## Antes de editar
 
-Leia docs/CONTINUAR-DAQUI.md, ESTADO-ATUAL, DECISOES-TECNICAS, PENDENCIAS e PROMPT-MESTRE-AF-CREATIVE-STUDIO em docs. Confira git status -sb, remotos, commits exclusivos e PRs. Use o checkout isolado existente no Cloud e uma branch por rodada. Não crie worktree sem solicitação. R10 depende do PR #6. Confira a base real antes de iniciar R11. Preserve mudanças alheias, evite reescrever histórico. PR somente em draft, sem merge. O roadmap não autoriza execução.
+Leia docs/CONTINUAR-DAQUI.md, ESTADO-ATUAL, DECISOES-TECNICAS, PENDENCIAS e PROMPT-MESTRE-AF-CREATIVE-STUDIO em docs. Confira git status -sb, remotos, commits exclusivos e PRs. Use o checkout isolado existente no Cloud e uma branch por rodada. Não crie worktree sem solicitação. R10 depende do PR #6. O PR #9 reúne a entrega parcial R11–R20 sobre #8. Consulte docs/ENTREGA-R11-R20.md e confira a base antes de continuar. Preserve mudanças alheias, evite reescrever histórico. PR somente em draft, sem merge. O roadmap não autoriza execução.
 
 ## Onde trabalhar
 
-app.py reúne HTTP, Google OAuth, sessões, CRUD, compliance e persistência. O navegador carrega static/index.html, style.css e JS puro. Veja docs/MEMORIA-DO-PROJETO.md para os motores e as fronteiras de dados. Mantenha SQLite descartável nos testes e Postgres obrigatório em produção. Proteja host, cookie, CSRF, titular, checksums, limites de mídia, contratos antigos e recuperação. Use Banco.transacao para o ciclo de leitura e gravação. Para nova conversa gere uma chave por intenção. Peças derivadas passam por _derivar, sem aprovação transferida.
+app.py reúne HTTP, Google OAuth, sessões, CRUD e compliance. backend/ concentra persistência, projetos, CRM e regras editoriais locais. O navegador carrega static/index.html, style.css e JS puro. Veja docs/MEMORIA-DO-PROJETO.md para os motores e as fronteiras de dados. Mantenha SQLite descartável nos testes e Postgres obrigatório em produção. Proteja host, cookie, CSRF, titular, checksums, limites de mídia, contratos antigos e recuperação. Use Banco.transacao para o ciclo de leitura e gravação. Para nova conversa gere uma chave por intenção. Peças derivadas passam por _derivar, sem aprovação transferida.
 
 ## Limites e qualidade
 

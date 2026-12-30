@@ -1,3 +1,5 @@
+> **R11–R20** · Mantivemos JS nativo, SQL parametrizado e processamento local separado. [Relatório atual](ENTREGA-R11-R20.md). O registro abaixo é histórico.
+
 # Decisões técnicas · R10
 
 1. Manter o monólito para preservar rotas e dados. Em vez de trocar schema durante a correção, serializar o documento JSON compartilhado. Em SQLite, BEGIN IMMEDIATE antes da leitura. Em Postgres, LOCK TABLE estado, ativos IN SHARE ROW EXCLUSIVE MODE também protege a primeira criação. Reusar a conexão por thread, inclusive em chamadas internas de backup. A resposta HTTP sai após o commit. Uma falha de auditoria na transação interrompe a gravação. Consultas de saúde são independentes.

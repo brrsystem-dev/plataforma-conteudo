@@ -1,3 +1,5 @@
+> **R11–R20** · O banco v4 guarda histórico. Mídia local e fila exigem cópia separada. [Relatório atual](ENTREGA-R11-R20.md). O registro abaixo é histórico.
+
 # Memória do projeto
 
 André orienta compradores em toda São Paulo. Zona Sul pode ser campanha. Preserve a comunicação autoral, a Bíblia e o acervo. O comparativo de referências é pesquisa histórica. Não atribua experiências inventadas ao proprietário. Para contexto, consultar INVENTARIO-E-CAUSA-RAIZ, ARQUITETURA-E-SEGURANCA, MISSAO-P6-P8, RODADA-4, 5, 7 e 8.

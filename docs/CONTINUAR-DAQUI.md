@@ -1,3 +1,5 @@
+> **R11–R20** · Comece pela paridade entre a linha do tempo e o MP4 local. Confira a base do PR #9. [Relatório atual](ENTREGA-R11-R20.md). O registro abaixo é histórico.
+
 # Continuidade
 
 1. Conferir AGENTS.md e o escopo autorizado pelo proprietário. Consultar ESTADO-ATUAL, PROGRESSO, MEMORIA-DO-PROJETO, DECISOES-TECNICAS, SAUDE10, CRM10 e PENDENCIAS.
