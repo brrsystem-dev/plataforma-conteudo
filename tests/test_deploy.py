@@ -152,3 +152,21 @@ class CalendarioTest(unittest.TestCase):
         nova = app.BANCO.get("estado", {})["pecas"][0]
         self.assertEqual((nova["calendario_id"], nova["status"]), ("AF-002", "rascunho"))
         self.assertFalse(app._aprovacao_do_item(nova))
+
+    def test_lote_autonomo_exige_titular_e_versao_integra(self):
+        estado = app.estado_padrao()
+        estado["pecas"] = [app.peca_p2_001()]
+        app.BANCO.set("estado", app.normalizar_estado(estado))
+        alvo = {"id": "p2-001"}
+        self.post(self.outro, "pecas/status", 403, **alvo, status="aprovada", aprovado_por=self.dono)
+        self.post(self.dono, "pecas/exportar", 403, **alvo)
+        self.post(self.dono, "pecas/status", 200, **alvo, status="aprovada")
+        self.post(self.dono, "pecas/exportar", 200, **alvo)
+        estado = app.BANCO.get("estado", {})
+        estado["pecas"][0]["paginas"][-1]["texto"] = "Página trocada"
+        app.BANCO.set("estado", estado)
+        self.post(self.dono, "pecas/exportar", 403, **alvo)
+        self.post(self.dono, "pecas/status", 403, **alvo, status="agendada")
+        self.post(self.dono, "pecas/atualizar", 200, **alvo, campos={"data": "2027-01-01"})
+        self.assertEqual(app.BANCO.get("estado", {})["pecas"][0]["status"], "rascunho")
+        self.post(self.dono, "pecas/exportar", 403, **alvo)

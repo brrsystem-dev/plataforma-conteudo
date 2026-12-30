@@ -169,6 +169,8 @@ function acoesPeca(p) {
     ${p.status === "aprovada" ? `<button data-status="rascunho" data-id="${esc(p.id)}">Voltar a rascunho</button>` : ""}
     <button data-exportar="${esc(p.id)}" ${aprovada(p) ? "" : "disabled"}
       title="Exportar só peça aprovada pelo Andre">Exportar</button>
+    ${p.paginas?.length > 1 ? `<button data-exportar="${esc(p.id)}" data-lote-png
+      ${aprovada(p) ? "" : "disabled"}>Baixar PNGs e legenda (.zip)</button>` : ""}
   </div><p class="regra">Exportar só peça aprovada pelo Andre. Rascunho fica bloqueado.</p>`;
 }
 function cardPeca(p) {
@@ -1164,11 +1166,12 @@ async function tratarClique(e) {
     const exportar = e.target.closest("[data-exportar]");
     if (exportar) {
       const j = await api("/api/pecas/exportar", { id: exportar.dataset.exportar, versao_esperada: versaoAtual(exportar.dataset.exportar) });
-      const blob = new Blob([JSON.stringify(j.pacote, null, 2)],
-        { type: "application/json" });
+      const lote = exportar.hasAttribute("data-lote-png");
+      const blob = lote ? await carrosselZip(j.pacote) :
+        new Blob([JSON.stringify(j.pacote, null, 2)], { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `pacote-${j.pacote.id}-v${j.pacote.versao}.json`; a.click();
+      a.download = `pacote-${j.pacote.id}-v${j.pacote.versao}.${lote ? "zip" : "json"}`; a.click();
       URL.revokeObjectURL(a.href); return;
     }
     const restaurar = e.target.closest("[data-restaurar]");
@@ -1467,3 +1470,50 @@ function configurarTrecho(video) {
 }
 
 document.addEventListener("DOMContentLoaded", carregar);
+
+// ZIP sem recompressão. Os PNGs já são comprimidos pelo navegador.
+function zipSimples(arquivos) {
+  const local = [], central = [], encoder = new TextEncoder();
+  const u16 = n => [n & 255, (n >>> 8) & 255];
+  const u32 = n => [...u16(n), ...u16(n >>> 16)];
+  let deslocamento = 0;
+  for (const [nome, dados] of arquivos) {
+    let crc = -1;
+    for (const byte of dados) {
+      crc ^= byte;
+      for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+    const nomeBytes = encoder.encode(nome);
+    const campos = [...u16(20), ...u16(2048), ...u16(0), ...u16(0), ...u16(33),
+      ...u32(~crc), ...u32(dados.length), ...u32(dados.length), ...u16(nomeBytes.length), ...u16(0)];
+    const cab = Uint8Array.of(...u32(0x04034b50), ...campos, ...nomeBytes);
+    local.push(cab, dados);
+    central.push(Uint8Array.of(...u32(0x02014b50), ...u16(20), ...campos,
+      ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(deslocamento), ...nomeBytes));
+    deslocamento += cab.length + dados.length;
+  }
+  const fim = Uint8Array.of(...u32(0x06054b50), ...u32(0), ...u16(central.length),
+    ...u16(central.length), ...u32(central.reduce((n, c) => n + c.length, 0)), ...u32(deslocamento), ...u16(0));
+  return new Blob([...local, ...central, fim], {type: "application/zip"});
+}
+
+async function carrosselZip({arte_svg, paginas, legenda}) {
+  if (!legenda?.trim()) throw new Error("Preencha a legenda e aprove a nova versão.");
+  if (!paginas?.length || paginas.length !== arte_svg?.length) throw new Error("Lote incompleto.");
+  const arquivos = [], canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  for (const [i, svg] of arte_svg.entries()) {
+    const img = new Image();
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+    await img.decode();
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    ctx.drawImage(img, 0, 0);
+    const png = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+    if (!png) throw new Error("Falha na página " + (i + 1));
+    arquivos.push([String(i + 1).padStart(Math.max(2, String(paginas.length).length), "0") + ".png",
+      new Uint8Array(await png.arrayBuffer())]);
+  }
+  arquivos.push(["legenda.txt", new TextEncoder().encode(legenda)]);
+  return zipSimples(arquivos);
+}

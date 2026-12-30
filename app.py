@@ -1804,7 +1804,7 @@ class App(BaseHTTPRequestHandler):
             if isinstance(peca.get("cta"), str):
                 peca["cta"] = peca["cta"].strip().upper()[:30]
             peca["versao"] = int(peca.get("versao", 1)) + 1
-            if mudou_substancial or _vinculada(peca) or peca.get("derivada_de"):
+            if mudou_substancial or peca.get("aprovacao_hash") or _vinculada(peca) or peca.get("derivada_de"):
                 peca["status"] = "rascunho"
                 peca["aprovado_por"] = ""; peca["aprovado_em"] = ""; peca["aprovacao_hash"] = ""
                 peca["exportavel"] = False
@@ -1835,6 +1835,9 @@ class App(BaseHTTPRequestHandler):
             novo = str(d.get("status", ""))
             if novo not in {"rascunho", "aprovada", "agendada", "publicada", "arquivada"}:
                 return self.reply({"error": "Status inválido."}, 400)
+            if (PRODUCAO or EMAIL_ANDRE) and novo in ("aprovada", "agendada", "publicada"):
+                if not _titular(email_da_sessao(self._token())):
+                    return self.reply({"error": "Decisão exclusiva do titular."}, 403)
             if _vinculada(peca) and novo in ("aprovada", "agendada", "publicada"):
                 if not _titular(email_da_sessao(self._token())):
                     return self.reply({"error": "A peça vinculada exige decisão individual do André."}, 403)
@@ -1842,6 +1845,10 @@ class App(BaseHTTPRequestHandler):
                     return self.reply({"error": "Vincule um item específico antes de aprovar."}, 422)
                 if novo != "aprovada" and not _aprovacao_do_item(peca):
                     return self.reply({"error": "Aprovação individual ausente ou desatualizada."}, 403)
+            if novo in {"agendada", "publicada"} and peca.get("status") == "aprovada":
+                if (peca.get("aprovacao_hash") != _hash_aprovacao(peca)
+                        or ((PRODUCAO or EMAIL_ANDRE) and not _titular(peca.get("aprovado_por")))):
+                    return self.reply({"error": "Aprovação desatualizada."}, 403)
             if novo == "aprovada":
                 if "af3" in peca["arte"]:
                     try:
@@ -1873,7 +1880,9 @@ class App(BaseHTTPRequestHandler):
                 return self.reply({"error": "Peça não encontrada."}, 404)
             if _vinculada(peca) and not _aprovacao_do_item(peca):
                 return self.reply({"error": "Aprovação individual ausente ou desatualizada."}, 403)
-            if peca.get("derivada_de") and peca.get("aprovacao_hash") != _hash_aprovacao(peca):
+            if (PRODUCAO or EMAIL_ANDRE) and peca.get("status") == "aprovada" and not _titular(peca.get("aprovado_por")):
+                return self.reply({"error": "Aprovação do titular ausente."}, 403)
+            if peca.get("status") == "aprovada" and peca.get("aprovacao_hash") != _hash_aprovacao(peca):
                 return self.reply({"error": "Revise e aprove esta versão antes de exportar."}, 403)
             if peca.get("status") != "aprovada" or not peca.get("aprovado_por") or not peca.get("aprovacao_hash"):
                 return self.reply({"error": "Exportação bloqueada: só peça aprovada pelo Andre pode ser exportada."}, 403)
